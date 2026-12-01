@@ -1,5 +1,7 @@
 # AGENTS.md — PoFightJudge
 
+For UNITE model and brain work, follow the shared guidance in `../PoPunkouterSoftware/docs/unite/docs/AGENTS-SECTION.md`.
+
 Written for whoever (or whatever) picks the work up next. [README.md](README.md) says what the app is and how to
 run it. This file has three core sections first — the standard, concurrent work rules, and exact verification commands —
 followed by the PoFightJudge-specific operating detail.
