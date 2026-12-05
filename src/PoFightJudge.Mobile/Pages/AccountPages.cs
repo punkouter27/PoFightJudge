@@ -14,9 +14,9 @@ public sealed class LoginPage(ApiClient api, Session session, EntraAuthService e
         base.OnAppearing();
         Title = "Sign in";
         Shell.SetTabBarIsVisible(this, false);
+        Shell.SetNavBarIsVisible(this, false);
         VerticalStackLayout body = Ui.Stack(14,
-            Ui.H1("PoFightJudge"),
-            Ui.Text("Have the argument. Get judged."),
+            Ui.Hero("PoFightJudge", "Have the argument. Get judged."),
             Ui.Primary("Continue with Microsoft", MicrosoftAsync));
         if (MobileConfig.GuestAllowed)
         {
@@ -24,7 +24,7 @@ public sealed class LoginPage(ApiClient api, Session session, EntraAuthService e
         }
 
         body.Add(_status);
-        Content = new ScrollView { Content = body, Padding = 20 };
+        Content = new ScrollView { Content = body, Padding = new Thickness(24, 120, 24, 24) };
     }
 
     private async Task MicrosoftAsync()
@@ -82,7 +82,7 @@ public sealed class SettingsPage(ApiClient api, Session session, MobileConfig co
     {
         base.OnAppearing();
         Title = "Settings";
-        VerticalStackLayout body = Ui.Stack(10, Ui.H1("Settings"));
+        VerticalStackLayout body = Ui.Stack(10);
         Content = new ScrollView { Content = body, Padding = 16 };
         bool signedIn = await session.RefreshAsync() && session.SignedIn;
         body.Add(Ui.Card(Ui.Stack(6,

@@ -71,7 +71,9 @@ public static class MauiProgram
         builder.Services.AddTransient<SettingsPage>();
 
         MauiApp app = builder.Build();
-        app.Services.GetRequiredService<CookieJar>().RestoreAsync().GetAwaiter().GetResult();
+        // Off the UI thread: SecureStorage's continuation would otherwise wait for the blocked main thread (startup ANR).
+        CookieJar jar = app.Services.GetRequiredService<CookieJar>();
+        Task.Run(jar.RestoreAsync).GetAwaiter().GetResult();
 
         // Offline fights go up as soon as there is a connection again (item 2).
         RecordedFights recorded = app.Services.GetRequiredService<RecordedFights>();
