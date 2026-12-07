@@ -85,28 +85,6 @@ try
         }
     }
 
-    // ── Local Azurite override ────────────────────────────────────────────────────────────────────────────────────
-    // After Key Vault on purpose: configuration is last-wins and KV carries the real dev endpoints. Swaps the ENDPOINTS
-    // only — Azurite runs `--oauth basic` over HTTPS, so the same DefaultAzureCredential flow authenticates against it.
-    if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>(Toggles.UseAzurite))
-    {
-        var table = builder.Configuration[ConfigKeys.Azurite.TableEndpoint];
-        var blob = builder.Configuration[ConfigKeys.Azurite.BlobEndpoint];
-        if (string.IsNullOrWhiteSpace(table) || string.IsNullOrWhiteSpace(blob))
-        {
-            Log.Error("{Toggle} is on but {TableKey}/{BlobKey} are not set — falling back to the REAL storage endpoints", Toggles.UseAzurite, ConfigKeys.Azurite.TableEndpoint, ConfigKeys.Azurite.BlobEndpoint);
-        }
-        else
-        {
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-            {
-                [ConfigKeys.Storage.TableEndpoint] = table,
-                [ConfigKeys.Storage.BlobEndpoint] = blob,
-            });
-            Log.Information("Azurite ON — storage endpoints overridden to {Table} / {Blob} (scripts/azurite.ps1)", table, blob);
-        }
-    }
-
     // ── Serilog ───────────────────────────────────────────────────────────────────────────────────────────────────
     builder.Host.UseSerilog((ctx, services, cfg) =>
     {
@@ -158,7 +136,7 @@ try
     var fakeAuth = GuestMiddleware.IsEnabledIn(builder.Environment, builder.Configuration);
     builder.Services.AddPoAuth(builder.Configuration, builder.Environment, fakeAuth);
     builder.Services.AddSingleton<StartupHealthState>();
-    builder.Services.AddPoDiagnostics(builder.Configuration);
+    builder.Services.AddPoDiagnostics(builder.Configuration, builder.Environment);
     builder.Services.AddPoStorage(builder.Configuration, builder.Environment);
     builder.Services.AddScoped<IProfileRepository, ProfileRepository>();
     builder.Services.AddSingleton<IProfileImageService, ProfileImageService>();

@@ -5,13 +5,13 @@ using PoFightJudge.Shared.Models;
 
 namespace PoFightJudge.Integration;
 
-[Collection(AzuriteCollection.Name)]
-public class ProfileRepositoryTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class ProfileRepositoryTests(AzureStorageFixture storage)
 {
     private ProfileRepository Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new ProfileRepository(azurite.Tables);
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new ProfileRepository(storage.Tables);
     }
 
     private static Profile Persona(string initials, ProfileRole role, string likes = "coffee")

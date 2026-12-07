@@ -6,13 +6,13 @@ using PoFightJudge.TestSupport;
 
 namespace PoFightJudge.Integration;
 
-[Collection(AzuriteCollection.Name)]
-public class ProfileImageServiceTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class ProfileImageServiceTests(AzureStorageFixture storage)
 {
     private ProfileImageService Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new ProfileImageService(azurite.Blobs, new StorageContainers("test-audio", "test-faces", "test-ttscache"));
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new ProfileImageService(storage.Blobs, new StorageContainers("test-audio", "test-faces", "test-ttscache"));
     }
 
     [SkippableFact]

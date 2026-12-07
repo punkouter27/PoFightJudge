@@ -48,13 +48,9 @@ certs/
 *.pfx
 *.publishsettings
 
-# Azure and the emulator
+# Azure
 .azure/
 infra/*.json
-__azurite_db_*.json
-__blobstorage__/
-__queuestorage__/
-AzuriteConfig
 src/dataprotection-keys/
 
 # Logs and scratch

@@ -29,7 +29,6 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting(ConfigKeys.KeyVault.Uri, string.Empty);
         builder.UseSetting(ConfigKeys.Ai.GeminiApiKey, "test-key");
         builder.UseSetting(ConfigKeys.Auth.AllowFakeAuth, "true");
-        builder.UseSetting(Toggles.UseAzurite, "false");
         // No storage account in this host, so the blob TTS cache would spend its retry budget on every call.
         builder.UseSetting(Toggles.TtsCache, "false");
         // The key above exercises the real registration path; the flag still routes every AI call to the deterministic fakes.
@@ -58,7 +57,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IAudioBlobStore>();
             services.AddSingleton<IAudioBlobStore, InMemoryAudioBlobStore>();
 
-            // No storage account in this host: the storage probe would make /api/health depend on Azurite, and the
+            // No storage account in this host: the storage probe would require real Azure Storage, and the
             // stores above never touch it, so the check has nothing real to report here.
             services.Configure<HealthCheckServiceOptions>(o =>
             {

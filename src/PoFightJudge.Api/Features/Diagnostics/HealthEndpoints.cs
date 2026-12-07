@@ -98,6 +98,12 @@ public sealed class HealthEndpoints : ICarterModule
             checks.Add(NotConfigured("app-insights", "Not used here; logs stay on this machine.", env));
         }
 
+        if (!report.Entries.ContainsKey("fish-audio"))
+        {
+            var (group, label, purpose) = Describe("fish-audio");
+            checks.Add(new DiagCheckDto("fish-audio", group, label, Off, purpose, "Optional cloned voices; not configured.", 0, null));
+        }
+
         var worst = checks.Any(c => c.Status == Unhealthy) ? Unhealthy
             : checks.Any(c => c.Status == Degraded) ? Degraded
             : Healthy;
@@ -120,9 +126,11 @@ public sealed class HealthEndpoints : ICarterModule
         "configuration" => ("service", "Required settings", "Checks the keys the app needs to run are present."),
         "gemini-reachable" => ("service", "Google Gemini", "The AI service used when Azure OpenAI is not set up."),
         "azure-openai" => ("service", "Azure OpenAI", "Writes the arguments, voices the fighters and judges the fights."),
+        "fish-audio" => ("service", "Fish Audio", "Optional cloned-voice synthesis for personas with a reference id."),
         "key-vault" => ("service", "Key Vault", "Keeps the app's secrets (API keys) out of the code."),
         "sign-in" => ("service", "Microsoft sign-in", "Lets people sign in with a Microsoft account."),
         "app-insights" => ("service", "Application Insights", "Collects errors and usage so problems can be found."),
+        "seq" => ("service", "Seq log sink", "Receives local structured development logs."),
         _ => ("service", name, "A dependency the app checks on."),
     };
 

@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
     First-run setup for PoFightJudge on a new machine.
@@ -6,13 +6,14 @@
 .DESCRIPTION
     Walks a clean clone to a running app:
 
-      1. Prerequisites (.NET 10 SDK, Docker Desktop, Azure CLI) — installed via winget when missing
-      2. The ASP.NET Core development certificate, which Azurite needs before it will speak HTTPS
-      3. Azurite (OAuth + HTTPS, ports 12000/12002) and Seq (5341) via docker compose
+      1. Prerequisites (.NET 10 SDK, Azure CLI) — installed via winget when missing
+      2. The ASP.NET Core development certificate for https://localhost:5001
+      3. Optional local Seq log viewer (5341) via docker compose when Docker is running
       4. az login, and a check that the PoFightJudge--* secrets exist in kv-poshared2 — names only, never values
       5. Restore, build (Release), Playwright's Chromium, and the whole test suite
       6. -Run: starts the API
 
+    Storage always uses real Azure Table/Blob Storage via DefaultAzureCredential (`az login`). Local storage emulators are prohibited.
     Nothing here writes to Azure. A missing secret is set in kv-poshared2 by hand.
 
 .PARAMETER Run
@@ -57,19 +58,9 @@ if (-not $dotnetVersion -or -not $dotnetVersion.StartsWith('10.')) {
     Write-Ok ".NET SDK $dotnetVersion"
 }
 
-if (-not (Test-Command docker)) {
-    Install-WingetPackage 'Docker.DockerDesktop' 'Docker Desktop'
-    Write-Todo 'Start Docker Desktop, then re-run this script.'
-    exit 0
-}
-Write-Ok 'Docker'
-
 if (-not (Test-Command az)) { Install-WingetPackage 'Microsoft.AzureCLI' 'Azure CLI' } else { Write-Ok 'Azure CLI' }
 
 # ── 2. Development certificate ──────────────────────────────────────────────────
-# Azurite runs with --oauth basic, and the Azure SDK refuses to put a bearer token on an unencrypted
-# connection. azurite.ps1 hands Azurite the certificate behind https://localhost:5001, so it has to be trusted
-# first — otherwise the emulator starts and every storage call fails the TLS handshake.
 dotnet dev-certs https --check --trust 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'Trusting the ASP.NET Core development certificate (a Windows prompt will appear)...' -ForegroundColor Yellow
@@ -77,10 +68,18 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Ok 'Development certificate trusted'
 
-# ── 3. Local storage and logs ───────────────────────────────────────────────────
-try { docker info 2>$null | Out-Null } catch { throw 'Docker is installed but not running. Start Docker Desktop and re-run.' }
-& (Join-Path $PSScriptRoot 'azurite.ps1')
-Write-Ok 'Azurite on 12000 (blob) / 12002 (table), Seq on 5341'
+# ── 3. Optional local Seq log viewer ────────────────────────────────────────────
+if (Test-Command docker) {
+    try {
+        docker info 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            docker compose up -d seq | Out-Null
+            Write-Ok 'Seq on 5341'
+        }
+    } catch {
+        Write-Todo 'Docker not running — skipping optional local Seq log viewer.'
+    }
+}
 
 # ── 4. Azure sign-in and secret names ───────────────────────────────────────────
 $account = az account show --query user.name -o tsv 2>$null

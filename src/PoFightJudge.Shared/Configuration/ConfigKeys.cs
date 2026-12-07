@@ -103,17 +103,6 @@ public static class ConfigKeys
         public const string TtsCacheContainer = $"{Root}:Storage:TtsCacheContainer";
     }
 
-    /// <summary>
-    /// Local Azurite endpoints, applied over the Key Vault values in the host when <see cref="Toggles.UseAzurite"/> is on
-    /// (Development only). Still endpoints: Azurite runs <c>--oauth basic</c> over HTTPS.
-    /// </summary>
-    public static class Azurite
-    {
-        public const string Section = $"{Root}:Azurite";
-        public const string TableEndpoint = $"{Section}:TableStorageEndpoint";
-        public const string BlobEndpoint = $"{Section}:BlobStorageEndpoint";
-    }
-
     public static class Telemetry
     {
         /// <summary>Env var App Service injects automatically; the only accepted source.</summary>
@@ -134,7 +123,7 @@ public static class ConfigKeys
 }
 
 /// <summary>
-/// The three switches that are genuinely settable: everything else the app used to call a "feature flag" was really a
+/// The two switches that are genuinely settable: everything else the app used to call a "feature flag" was really a
 /// question about the environment or the configuration, and is answered where it is asked instead.
 /// </summary>
 public static class Toggles
@@ -144,12 +133,9 @@ public static class Toggles
     /// <summary>Force the deterministic fakes even with a key present (Development/Test only; Production ignores it).</summary>
     public const string UseFakes = $"{Section}:UseFakes";
 
-    /// <summary>Development-only: point storage at the local Azurite container.</summary>
-    public const string UseAzurite = $"{Section}:UseAzurite";
-
     /// <summary>Content-addressed blob cache of synthesized speech. Off is what a prompt-tuning session wants.</summary>
     public const string TtsCache = $"{Section}:TtsCache";
 
     /// <summary>Reported by <c>/api/diag/admin</c>, so a running app can say what it is set to.</summary>
-    public static readonly IReadOnlyList<string> All = [UseFakes, UseAzurite, TtsCache];
+    public static readonly IReadOnlyList<string> All = [UseFakes, TtsCache];
 }

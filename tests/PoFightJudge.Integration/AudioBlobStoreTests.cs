@@ -6,13 +6,13 @@ using PoFightJudge.Shared.Identifiers;
 
 namespace PoFightJudge.Integration;
 
-[Collection(AzuriteCollection.Name)]
-public class AudioBlobStoreTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class AudioBlobStoreTests(AzureStorageFixture storage)
 {
     private AudioBlobStore Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new AudioBlobStore(azurite.Blobs, new StorageContainers("test-audio", "test-faces", "test-ttscache"));
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new AudioBlobStore(storage.Blobs, new StorageContainers("test-audio", "test-faces", "test-ttscache"));
     }
 
     [SkippableFact]

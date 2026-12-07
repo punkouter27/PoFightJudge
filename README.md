@@ -55,7 +55,7 @@ Gemini model ids to go back to Gemini.
 
 ## Run it
 
-On a clean clone, one script does the lot — prerequisites, the dev certificate, Azurite, Seq, `az login`, build and
+On a clean clone, one script does the lot — prerequisites, the dev certificate, optional Seq, `az login`, build and
 the whole suite:
 
 ```powershell
@@ -65,9 +65,9 @@ the whole suite:
 Or by hand:
 
 ```powershell
-./scripts/azurite.ps1                        # Azurite (OAuth + HTTPS on 12000/12002) + Seq (5341)
-az login                                     # DefaultAzureCredential reads kv-poshared2 and Storage with this
-dotnet run --project src/PoFightJudge.Api  # https://localhost:5001
+az login                                     # DefaultAzureCredential reads kv-poshared2 and real Azure Storage
+docker compose up -d seq                     # optional local structured log viewer on http://localhost:5341
+dotnet run --project src/PoFightJudge.Api    # https://localhost:5001
 ```
 
 **Signing in locally:** the login page offers **Sign in with Microsoft** (the same Entra registration as the
@@ -80,8 +80,8 @@ so with a banner. The fakes are refused outright in Production.
 ## Test
 
 ```powershell
-dotnet test tests/PoFightJudge.Unit          # no Docker, no network
-dotnet test tests/PoFightJudge.Integration   # Testcontainers.Azurite (Docker)
+dotnet test tests/PoFightJudge.Unit          # no network
+dotnet test tests/PoFightJudge.Integration   # real Azure Storage (POFIGHTJUDGE_TEST_TABLE_ENDPOINT / POFIGHTJUDGE_TEST_BLOB_ENDPOINT)
 dotnet test tests/PoFightJudge.E2EAPI        # the real API in process, with the fakes
 dotnet test tests/PoFightJudge.E2EUI         # Playwright Chromium with a fake microphone playing a real argument
 ```

@@ -6,15 +6,17 @@ namespace PoFightJudge.Api.Features.Diagnostics;
 public static class DiagnosticsServiceExtensions
 {
     /// <summary>
-    /// Registers the health checks. <c>ready</c>: configuration and storage. <c>ai</c> and <c>service</c>: live TLS
-    /// reachability of every external service the app is set up to call (Gemini, Azure OpenAI, Key Vault, Microsoft
-    /// sign-in, Application Insights). Any HTTP answer counts for the hosts that want a token, because the point is DNS
-    /// + TLS + the service answering, not an authenticated call; failures only degrade, never fail, so an upstream blip
-    /// cannot take the site out of rotation. A service that is not configured is not probed — /diag says so instead.
+    /// Registers the health checks. <c>ready</c>: configuration and storage. <c>ai</c> and <c>service</c>: live
+    /// reachability of every external service the app is set up to call (Gemini, Azure OpenAI, Fish Audio, Key Vault,
+    /// Microsoft sign-in, Application Insights, and local Seq in Development). Any HTTP answer counts for hosts that
+    /// want a token, because the point is DNS + TLS + the service answering, not an authenticated call; failures only
+    /// degrade, never fail, so an upstream blip cannot take the site out of rotation. A service that is not configured
+    /// is not probed — /diag says so instead.
     /// </summary>
-    public static IServiceCollection AddPoDiagnostics(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddPoDiagnostics(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
         services.AddSingleton<DiagReportCache>();
         var checks = services.AddHealthChecks()
             .AddCheck<ConfigurationHealthCheck>("configuration", tags: [ReadyTagName]);
@@ -24,6 +26,12 @@ public static class DiagnosticsServiceExtensions
         if (AbsoluteUri(configuration[ConfigKeys.Ai.AzureOpenAiEndpoint]) is { } openAi)
         {
             AddReachability(checks, "azure-openai", openAi, HealthEndpoints.AiTag);
+        }
+
+        if (!string.IsNullOrWhiteSpace(configuration[ConfigKeys.Ai.FishAudioApiKey])
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ConfigKeys.Ai.FishAudioApiKeyEnvVar)))
+        {
+            AddReachability(checks, "fish-audio", "https://api.fish.audio/", HealthEndpoints.AiTag);
         }
 
         if (AbsoluteUri(configuration[ConfigKeys.KeyVault.Uri]) is { } vault)
@@ -41,6 +49,11 @@ public static class DiagnosticsServiceExtensions
         if (AppInsightsIngestion() is { } ingestion)
         {
             AddReachability(checks, "app-insights", ingestion, HealthEndpoints.ServiceTag);
+        }
+
+        if (environment.IsDevelopment() && HttpOrHttpsUri(configuration[ConfigKeys.Telemetry.SeqServerUrl]) is { } seq)
+        {
+            AddReachability(checks, "seq", seq, HealthEndpoints.ServiceTag);
         }
 
         return services;
@@ -64,6 +77,12 @@ public static class DiagnosticsServiceExtensions
 
     private static string? AbsoluteUri(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri.ToString() : null;
+
+    private static string? HttpOrHttpsUri(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? uri.ToString()
+            : null;
 
     private static void AddReachability(IHealthChecksBuilder checks, string name, string url, string tag, bool okOnly = false) =>
         checks.AddUrlGroup(

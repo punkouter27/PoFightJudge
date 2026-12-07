@@ -5,13 +5,13 @@ using PoFightJudge.Integration.Support;
 
 namespace PoFightJudge.Integration;
 
-[Collection(AzuriteCollection.Name)]
-public class BlobTtsCacheTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class BlobTtsCacheTests(AzureStorageFixture storage)
 {
     private BlobTtsCache Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new BlobTtsCache(azurite.Blobs, new StorageContainers("test-audio", "test-faces", "test-ttscache"), NullLogger<BlobTtsCache>.Instance);
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new BlobTtsCache(storage.Blobs, new StorageContainers("test-audio", "test-faces", "test-ttscache"), NullLogger<BlobTtsCache>.Instance);
     }
 
     [SkippableFact]

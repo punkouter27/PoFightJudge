@@ -6,8 +6,8 @@ using PoFightJudge.TestSupport;
 
 namespace PoFightJudge.Integration;
 
-[Collection(AzuriteCollection.Name)]
-public class MatchRepositoryTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class MatchRepositoryTests(AzureStorageFixture storage)
 {
     private static readonly DateTimeOffset At = new(2026, 9, 6, 20, 41, 0, TimeSpan.Zero);
 
@@ -15,9 +15,9 @@ public class MatchRepositoryTests(AzuriteFixture azurite)
 
     private (MatchRepository Matches, WatchResultRepository Results) Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
         // With the cache the host gives it, so a test that writes and then reads finds out if the kept scan goes stale.
-        return (new MatchRepository(azurite.Tables), new WatchResultRepository(azurite.Tables, Cache));
+        return (new MatchRepository(storage.Tables), new WatchResultRepository(storage.Tables, Cache));
     }
 
     private static MatchDto Match(string userId, MatchMode mode = MatchMode.Watch, DateTimeOffset? startedAt = null, string side1 = "MAH", string side2 = "KSH") => new(
@@ -133,8 +133,8 @@ public class MatchRepositoryTests(AzuriteFixture azurite)
     }
 }
 
-[Collection(AzuriteCollection.Name)]
-public class WatchResultRepositoryTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class WatchResultRepositoryTests(AzureStorageFixture storage)
 {
     private static readonly DateTimeOffset At = new(2026, 9, 6, 20, 41, 0, TimeSpan.Zero);
 
@@ -142,8 +142,8 @@ public class WatchResultRepositoryTests(AzuriteFixture azurite)
 
     private WatchResultRepository Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new WatchResultRepository(azurite.Tables, Cache);
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new WatchResultRepository(storage.Tables, Cache);
     }
 
     [SkippableFact]

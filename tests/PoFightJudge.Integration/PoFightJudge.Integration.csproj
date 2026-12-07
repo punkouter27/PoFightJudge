@@ -4,7 +4,6 @@
     <ProjectReference Include="../PoFightJudge.TestSupport/PoFightJudge.TestSupport.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Testcontainers.Azurite" />
     <PackageReference Include="Xunit.SkippableFact" />
   </ItemGroup>
 </Project>

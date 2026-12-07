@@ -5,7 +5,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace PoFightJudge.Api.Features.Diagnostics;
 
 /// <summary>
-/// Reports unhealthy when Table or Blob storage cannot be reached (locally: Azurite not running). Uses data-plane list
+/// Reports unhealthy when Azure Table or Blob storage cannot be reached. Uses data-plane list
 /// calls (one page each) because the app's managed identity holds only the <c>Storage Table/Blob Data Contributor</c>
 /// roles; service-level <c>GetProperties</c> needs control-plane <c>tableServices/read</c> and fails with 403 in Azure.
 /// </summary>
@@ -34,7 +34,7 @@ public sealed class StorageHealthCheck(TableServiceClient tables, BlobServiceCli
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            return HealthCheckResult.Unhealthy("Storage unreachable. Locally: ./scripts/azurite.ps1", ex);
+            return HealthCheckResult.Unhealthy("Azure Storage unreachable. Locally: run az login and verify Azure Storage endpoints.", ex);
         }
     }
 }

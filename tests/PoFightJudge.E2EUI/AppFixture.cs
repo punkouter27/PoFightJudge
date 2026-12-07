@@ -241,7 +241,6 @@ internal sealed class HostFactory : WebApplicationFactory<Program>
 
         builder.UseSetting(ConfigKeys.KeyVault.Uri, string.Empty);
         builder.UseSetting(ConfigKeys.Auth.AllowFakeAuth, "true");
-        builder.UseSetting(Toggles.UseAzurite, "false");
         // No storage account in this host, so the blob TTS cache would spend its retry budget on every call.
         builder.UseSetting(Toggles.TtsCache, "false");
         // Real mode drives the real providers; otherwise the toggle routes every AI call to the deterministic fakes.

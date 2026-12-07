@@ -5,8 +5,8 @@
 .DESCRIPTION
     Runs from the repo root, after `dotnet build *.slnx -c Release`.
     1. dotnet format --verify-no-changes (formatting drift fails the build)
-    2. The E2EAPI tier: in-process on the fakes, no Azurite or browser needed.
-    Integration (Azurite) and E2EUI (Playwright + microphone fixture) stay local: scripts/setup.ps1.
+    2. The E2EAPI tier: in-process on the fakes, no external storage or browser needed.
+    Integration (real Azure Storage) and E2EUI (Playwright + microphone fixture) stay local: scripts/setup.ps1.
 #>
 [CmdletBinding()]
 param()

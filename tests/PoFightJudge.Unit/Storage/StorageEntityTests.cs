@@ -1,4 +1,10 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using NSubstitute;
+using PoFightJudge.Api.Common;
 using PoFightJudge.Api.Features.Storage;
+using PoFightJudge.Shared.Configuration;
 using PoFightJudge.Shared.Identifiers;
 using PoFightJudge.Shared.Models;
 
@@ -41,5 +47,39 @@ public class StorageEntityTests
         entity.Json2.Should().NotBeNullOrEmpty();
         entity.Json3.Should().BeNull("only as many chunks as the report needs are written");
         entity.ToDto().Should().Be(dto);
+
+        // Real Azure Storage is required locally and in Azure; Azurite / emulator endpoints and toggles are refused.
+        foreach (var forbidden in new[]
+                 {
+                     "UseDevelopmentStorage=true",
+                     "https://127.0.0.1:10002/devstoreaccount1",
+                     "https://127.0.0.1:12002/devstoreaccount1",
+                     "http://localhost:10000/devstoreaccount1",
+                     "https://azurite.local/table",
+                 })
+        {
+            var cfg = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal) { [ConfigKeys.Storage.TableEndpoint] = forbidden })
+                .Build();
+            var act = () => StorageServiceExtensions.EndpointOrPlaceholder(cfg, ConfigKeys.Storage.TableEndpoint, "table");
+            act.Should().Throw<InvalidOperationException>($"emulator value '{forbidden}' must be refused");
+        }
+
+        var toggleCfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal) { [$"{Toggles.Section}:UseAzurite"] = "true" })
+            .Build();
+        var env = Substitute.For<IHostEnvironment>();
+        env.EnvironmentName.Returns(Environments.Development);
+        var addStorage = () => new ServiceCollection().AddPoStorage(toggleCfg, env);
+        addStorage.Should().Throw<InvalidOperationException>("legacy UseAzurite toggle must be refused");
+
+        var realCfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [ConfigKeys.Storage.TableEndpoint] = "https://stpofightjudge2.table.core.windows.net/",
+            })
+            .Build();
+        StorageServiceExtensions.EndpointOrPlaceholder(realCfg, ConfigKeys.Storage.TableEndpoint, "table")
+            .Should().Be(new Uri("https://stpofightjudge2.table.core.windows.net/"));
     }
 }

@@ -11,9 +11,9 @@ namespace PoFightJudge.Api.Common;
 /// </summary>
 /// <remarks>
 /// Repositories are scoped, so an instance-level flag would re-check on every request. Entries are keyed by endpoint
-/// URI as well as name so a test that points a fresh Azurite at the same table name still gets its own creation. A
+/// URI as well as name so a test targeting a different storage account still gets its own creation. A
 /// first-call race is harmless (both callers issue the same idempotent create). When storage reports the table or
-/// container is gone (a wiped Azurite volume, a manual delete) the entry is dropped, the create re-issued and the
+/// container is gone (e.g. a manual delete) the entry is dropped, the create re-issued and the
 /// operation retried once — the self-healing a per-call "create if not exists" used to give for free.
 /// </remarks>
 public static class StorageBootstrap

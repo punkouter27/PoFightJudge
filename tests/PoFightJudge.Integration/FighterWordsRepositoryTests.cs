@@ -10,15 +10,15 @@ namespace PoFightJudge.Integration;
 /// Everything a person has said, against the real table. The partition is the tag, so a whole speaking history is
 /// one read — which is what makes writing a persona from every debate affordable.
 /// </summary>
-[Collection(AzuriteCollection.Name)]
-public class FighterWordsRepositoryTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class FighterWordsRepositoryTests(AzureStorageFixture storage)
 {
     private static readonly DateTimeOffset At = new(2026, 9, 9, 20, 41, 0, TimeSpan.Zero);
 
     private FighterWordsRepository Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new FighterWordsRepository(azurite.Tables);
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new FighterWordsRepository(storage.Tables);
     }
 
     private static FighterId Tag() => FighterId.From(TestTags.Next());

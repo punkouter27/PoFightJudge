@@ -7,15 +7,15 @@ using PoFightJudge.TestSupport;
 
 namespace PoFightJudge.Integration;
 
-[Collection(AzuriteCollection.Name)]
-public class FighterRepositoryTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class FighterRepositoryTests(AzureStorageFixture storage)
 {
     private static readonly DateTimeOffset At = new(2026, 9, 6, 20, 41, 0, TimeSpan.Zero);
 
     private FighterRepository Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new FighterRepository(azurite.Tables);
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new FighterRepository(storage.Tables);
     }
 
     /// <summary>
@@ -84,15 +84,15 @@ public class FighterRepositoryTests(AzuriteFixture azurite)
     }
 }
 
-[Collection(AzuriteCollection.Name)]
-public class FighterResultRepositoryTests(AzuriteFixture azurite)
+[Collection(AzureStorageCollection.Name)]
+public class FighterResultRepositoryTests(AzureStorageFixture storage)
 {
     private static readonly DateTimeOffset At = new(2026, 9, 6, 20, 41, 0, TimeSpan.Zero);
 
     private FighterResultRepository Sut()
     {
-        Skip.IfNot(azurite.IsAvailable, azurite.Unavailable);
-        return new FighterResultRepository(azurite.Tables);
+        Skip.IfNot(storage.IsAvailable, storage.Unavailable);
+        return new FighterResultRepository(storage.Tables);
     }
 
     private static FighterId Tag() => FighterId.From(TestTags.Next());
