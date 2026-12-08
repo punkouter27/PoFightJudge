@@ -20,7 +20,9 @@ public static class ConfigKeys
         public const string Section = $"{Root}:AzureAd";
         public const string TenantId = $"{Section}:TenantId";
         public const string ClientId = $"{Section}:ClientId";
-        // No Audience key: ValidAudiences is derived from ClientId ([clientId, api://clientId]) in the host.
+        /// <summary>The phone app's own public-client registration (redirect pofightjudge://auth); its id tokens are accepted too.</summary>
+        public const string MobileClientId = $"{Section}:MobileClientId";
+        // No Audience key: ValidAudiences is derived from ClientId ([clientId, api://clientId]) and MobileClientId in the host.
     }
 
     public static class Auth

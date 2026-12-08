@@ -16,9 +16,17 @@ public sealed class MobileConfig
 
     public string EntraClientId
     {
-        get => _preferences.Get(ClientIdKey, string.Empty);
+        get
+        {
+            var saved = _preferences.Get(ClientIdKey, string.Empty);
+            return string.IsNullOrWhiteSpace(saved) ? DefaultEntraClientId : saved;
+        }
         set => _preferences.Set(ClientIdKey, (value ?? string.Empty).Trim());
     }
+
+    /// <summary>"PoFightJudge Mobile", the phone's own public-client registration (redirect pofightjudge://auth); public by design.
+    /// The API accepts it via PoFightJudge:AzureAd:MobileClientId.</summary>
+    public const string DefaultEntraClientId = "38900e7e-5aac-4744-9999-802faf97badd";
 
     public string EntraTenantId
     {

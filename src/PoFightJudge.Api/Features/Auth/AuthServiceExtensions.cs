@@ -72,6 +72,12 @@ public static class AuthServiceExtensions
                 o.TokenValidationParameters.ValidAudiences = [clientId, $"api://{clientId}"];
             }
 
+            // The phone signs in with its own registration ("PoFightJudge Mobile"), so its id token names that app.
+            if (configuration[ConfigKeys.AzureAd.MobileClientId] is { Length: > 0 } mobileClientId)
+            {
+                o.TokenValidationParameters.ValidAudiences = [.. o.TokenValidationParameters.ValidAudiences ?? [], mobileClientId];
+            }
+
             var previous = o.Events?.OnMessageReceived;
             o.Events ??= new JwtBearerEvents();
             o.Events.OnMessageReceived = async context =>
