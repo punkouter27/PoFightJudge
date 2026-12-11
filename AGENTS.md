@@ -10,6 +10,7 @@ Concise agent guide for **PoFightJudge** (.NET 10 Blazor WASM + Minimal API). Se
 - **Auth & Sign-in:** Microsoft Entra ID (dev guest only outside Production). Sign-in page renders title and sign-in control only, no card or nav when signed out.
 - **API & Storage:** Carter feature modules (`src/PoFightJudge.Api/Features/*`), Serilog, `/health/live` (`X-Commit`), `/health`, `/api/diag` + anonymous `/diag` probing every configured service. Real Azure Table/Blob Storage via `DefaultAzureCredential` locally and in Azure — local storage emulators and connection strings are explicitly refused.
 - **Git:** `master` branch only (local and remote), single worktree. Never `git push` unless explicitly instructed.
+- **Agent rules:** Only run tests related to recently changed functionality — never run ALL tests. Always ask 3 follow-up questions on the work just done. Any answer over 100 words must include a simple TL;DR of 20 words or less.
 
 ## Verification & Caps
 
