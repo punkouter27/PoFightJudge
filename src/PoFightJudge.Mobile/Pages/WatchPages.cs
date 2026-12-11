@@ -23,12 +23,11 @@ public sealed class WatchSetupPage(ApiClient api, WatchDraft draft) : ContentPag
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        Title = "Watch";
-        VerticalStackLayout body = Ui.Stack(10, Ui.H1("Watch a fight"), new ActivityIndicator { IsRunning = true });
+        Title = "Watch a fight";
+        VerticalStackLayout body = Ui.Stack(10, new ActivityIndicator { IsRunning = true });
         Content = new ScrollView { Content = body, Padding = 16 };
         List<ProfileDto> cast = await api.GetProfilesAsync() ?? [];
         body.Clear();
-        body.Add(Ui.H1("Watch a fight"));
         if (cast.Count == 0)
         {
             body.Add(Ui.Muted("No cast to pick from — check the connection."));
@@ -40,7 +39,7 @@ public sealed class WatchSetupPage(ApiClient api, WatchDraft draft) : ContentPag
         List<ProfileDto> wives = [.. cast.Where(p => p.Persona.Role == ProfileRole.Wife).DefaultIfEmpty(cast[^1])];
         Picker husband = new() { Title = "Husband", ItemsSource = husbands.Select(Label).ToList(), SelectedIndex = 0 };
         Picker wife = new() { Title = "Wife", ItemsSource = wives.Select(Label).ToList(), SelectedIndex = 0 };
-        Picker seat = new() { Title = "Take a seat yourself?", ItemsSource = new[] { "No — CPU vs CPU", "I'm the husband", "I'm the wife" }, SelectedIndex = 0 };
+        Picker seat = new() { Title = "Take a seat yourself?", ItemsSource = new[] { "No, just watch", "I'm the husband", "I'm the wife" }, SelectedIndex = 0 };
         Entry myName = new() { Placeholder = "Your name" };
         Entry myTag = new() { Placeholder = "Your tag (3 letters)", MaxLength = 3 };
         Entry topic = new() { Placeholder = "What's it about? (optional)" };
@@ -49,11 +48,13 @@ public sealed class WatchSetupPage(ApiClient api, WatchDraft draft) : ContentPag
 
         body.Add(Ui.Field("Husband", husband));
         body.Add(Ui.Field("Wife", wife));
-        body.Add(seat);
-        body.Add(myName);
-        body.Add(Ui.Row(myTag, Ui.Secondary("📇 Me from contacts", async () => { if (await Opponents.PickAsync() is { } me) { myName.Text = me.Name; myTag.Text = me.Tag; } })));
+        body.Add(Ui.Field("Join in?", seat));
+        VerticalStackLayout me = Ui.Stack(10, myName, Ui.Row(myTag, Ui.Secondary("📇 Me from contacts", async () => { if (await Opponents.PickAsync() is { } picked) { myName.Text = picked.Name; myTag.Text = picked.Tag; } })));
+        me.IsVisible = false;
+        seat.SelectedIndexChanged += (_, _) => me.IsVisible = seat.SelectedIndex > 0;
+        body.Add(me);
         body.Add(topic);
-        body.Add(stance);
+        body.Add(Ui.Field("Sides", stance));
         body.Add(error);
         body.Add(Ui.Primary("Start", async () =>
         {
@@ -100,7 +101,7 @@ public sealed class WatchPlayPage(ApiClient api, WatchDraft draft, ISpeaker spea
 
         _started = true;
         Title = "Watch";
-        _slap = Ui.Danger("👋 SLAP (once)", () => { _slapNow = true; _voice?.Cancel(); Haptics.Heat(); _slap!.IsEnabled = false; _slapUsed = true; return Task.CompletedTask; });
+        _slap = Ui.Danger("👋 SLAP (once)", () => { _slapNow = true; _voice?.Cancel(); Haptics.Heat(); _slap!.IsEnabled = false; _slap.Text = "👋 Slapped — once is all you get"; _slapUsed = true; return Task.CompletedTask; });
         _done = Ui.Primary("I'm done talking", () => { _turnDone?.TrySetResult(); return Task.CompletedTask; });
         _done.IsVisible = false;
         Content = new ScrollView
@@ -178,8 +179,10 @@ public sealed class WatchPlayPage(ApiClient api, WatchDraft draft, ISpeaker spea
                 await speaker.PlayClipAsync(Convert.FromBase64String(chunk.Base64), chunk.Format, string.Equals(chunk.Format, "mp3", StringComparison.OrdinalIgnoreCase) ? 44_100 : 24_000, _voice.Token);
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or IOException or System.Net.WebException)
         {
+            // The voice is extra: the line is already on screen. A SLAP cancels it mid-request, which Android
+            // reports as a closed socket rather than a cancellation; a dropped connection just ends the clip.
         }
 
         return line;

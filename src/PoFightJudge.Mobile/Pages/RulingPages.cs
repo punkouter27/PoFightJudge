@@ -74,7 +74,7 @@ public sealed class VerdictPage(ApiClient api, FightDraft draft) : ContentPage, 
             PlayerMetricsDto m = p.Metrics;
             _body.Add(Ui.Card(Ui.Stack(4,
                 Ui.H2(p.Name),
-                Ui.Text($"{m.TalkShare:P0} of the talking · {m.Words} words · {m.WordsPerMinute:F0} wpm · {m.Turns} turns"),
+                Ui.Text($"{m.TalkShare:P0} of the talking · {m.Words} {(m.Words == 1 ? "word" : "words")} · {m.WordsPerMinute:F0} wpm · {m.Turns} {(m.Turns == 1 ? "turn" : "turns")}"),
                 Ui.Muted($"Logic {p.Assessment.Logic}/10 · persuasion {p.Assessment.Persuasiveness}/10 · right {p.Assessment.CorrectnessPercent}% · {p.Assessment.Fallacies.Count} fallacies"))));
         }
 
@@ -128,7 +128,7 @@ public sealed class SharedRulingPage(ApiClient api) : ContentPage, IQueryAttribu
         }
 
         body.Add(Ui.H1($"{shared.Side1Name} vs {shared.Side2Name}"));
-        body.Add(Ui.Muted($"{shared.Topic} · {shared.StartedAt.LocalDateTime:g}"));
+        body.Add(Ui.Muted(Ui.Join(shared.Topic, $"{shared.StartedAt.LocalDateTime:g}")));
         body.Add(new Label { Text = shared.IsDraw ? "No winner" : $"🏆 {(shared.Winner.Equals(shared.Side1Name, StringComparison.OrdinalIgnoreCase) ? shared.Side1Name : shared.Winner)}", FontSize = 26, FontAttributes = FontAttributes.Bold });
         body.Add(Ui.Text(shared.Verdict));
         foreach (string reason in shared.Reasons)
@@ -153,7 +153,7 @@ public sealed class HistoryPage(ApiClient api) : ContentPage
         Title = "History";
         _skip = 0;
         _list.Clear();
-        Content = new ScrollView { Content = Ui.Stack(10, Ui.H1("History"), _list), Padding = 16 };
+        Content = new ScrollView { Content = Ui.Stack(10, _list), Padding = 16 };
         await MoreAsync();
     }
 
@@ -175,7 +175,7 @@ public sealed class HistoryPage(ApiClient api) : ContentPage
             string winner = string.IsNullOrEmpty(m.Winner) ? (m.Status == SessionStatus.Ready ? "no winner" : m.Status.ToString().ToLowerInvariant()) : $"won by {(m.Winner == m.Side1.Id ? m.Side1.DisplayName : m.Side2.DisplayName)}";
             Border card = Ui.Card(Ui.Stack(3,
                 new Label { Text = $"{(m.Mode == MatchMode.Fight ? "🥊" : "🍿")} {m.Side1.DisplayName} vs {m.Side2.DisplayName}", FontAttributes = FontAttributes.Bold },
-                Ui.Muted($"{m.Topic} · {m.StartedAt.LocalDateTime:g} · {winner}")),
+                Ui.Muted(Ui.Join(m.Topic, $"{m.StartedAt.LocalDateTime:g}", winner))),
                 () => m.Mode == MatchMode.Fight ? Shell.Current.GoToAsync($"verdict?id={m.Id.Value}") : Shell.Current.GoToAsync($"watchresult?id={m.Id.Value}"));
             SwipeView swipe = new() { Content = card };
             swipe.RightItems = [new SwipeItem { Text = "Delete", BackgroundColor = Ui.Bad, Command = new Command(async () => { if (await api.DeleteMatchAsync(m.Id)) { _list.Remove(swipe); } }) }];
@@ -222,7 +222,11 @@ public sealed class WatchResultPage(ApiClient api) : ContentPage, IQueryAttribut
 
         Title = $"{m.Side1.DisplayName} vs {m.Side2.DisplayName}";
         body.Add(Ui.H1(Title));
-        body.Add(Ui.Muted(m.Topic));
+        if (!string.IsNullOrWhiteSpace(m.Topic))
+        {
+            body.Add(Ui.Muted(m.Topic));
+        }
+
         body.Add(Ui.Text(m.Verdict));
         foreach (TurnDto t in (await turns ?? []).Where(t => t.Text.Length > 0))
         {
@@ -238,7 +242,7 @@ public sealed class LeaderboardPage(ApiClient api) : ContentPage
     {
         base.OnAppearing();
         Title = "Leaderboard";
-        VerticalStackLayout body = Ui.Stack(6, Ui.H1("Leaderboard"));
+        VerticalStackLayout body = Ui.Stack(6);
         Content = new ScrollView { Content = body, Padding = 16 };
         int rank = 0;
         foreach (LeaderboardRowDto row in (await api.GetLeaderboardAsync() ?? []).OrderByDescending(r => r.Rating))

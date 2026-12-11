@@ -145,18 +145,27 @@ public sealed class ApiClient(HttpClient http, MobileConfig config)
             yield break;
         }
 
-        await using Stream body = await resp.Content.ReadAsStreamAsync(ct);
-        using StreamReader reader = new(body);
-        while (await reader.ReadLineAsync(ct) is { } line)
+        Stream body = await resp.Content.ReadAsStreamAsync(ct);
+        try
         {
-            if (line.Length > 0 && JsonSerializer.Deserialize(line, Json.RoundAudioChunkDto) is { } chunk)
+            using StreamReader reader = new(body, leaveOpen: true);
+            while (await reader.ReadLineAsync(ct) is { } line)
             {
-                yield return chunk;
-                if (chunk.IsLast)
+                if (line.Length > 0 && JsonSerializer.Deserialize(line, Json.RoundAudioChunkDto) is { } chunk)
                 {
-                    yield break;
+                    yield return chunk;
+                    if (chunk.IsLast)
+                    {
+                        yield break;
+                    }
                 }
             }
+        }
+        finally
+        {
+            // Closing a half-read chunked body drains it synchronously on Android (OkHttp), and the caller
+            // disposes this enumerator on the UI thread when SLAP cancels the voice: close it off that thread.
+            await Task.Run(body.Dispose, CancellationToken.None);
         }
     }
 

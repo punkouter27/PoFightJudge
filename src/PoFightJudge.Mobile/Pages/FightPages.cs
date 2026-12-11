@@ -121,11 +121,10 @@ public sealed class FightSetupPage(FightDraft draft) : ContentPage, IQueryAttrib
         }
 
         VerticalStackLayout body = Ui.Stack(10,
-            Ui.H1(Title),
             Ui.H2("Fighter one"), p1Name, Ui.Row(p1Tag, Ui.Secondary("📇 From contacts", () => PickAsync(p1Name, p1Tag, false))),
             Ui.H2("Fighter two"), p2Name, Ui.Row(p2Tag, Ui.Secondary("📇 From contacts", () => PickAsync(p2Name, p2Tag, true))),
             Ui.Muted("Picked from contacts, fighter two can be sent the ruling when it's ready."),
-            Ui.H2("Topic"), topic, stance);
+            Ui.H2("Topic"), topic, Ui.Field("Sides", stance));
         if (!_record)
         {
             body.Add(Ui.H2("Host"));

@@ -159,6 +159,9 @@ public static class Ui
     }
 
     /// <summary>A label on the left, a control on the right.</summary>
+    /// <summary>The parts that have text, joined with " · ".</summary>
+    public static string Join(params string?[] parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+
     public static Grid Field(string label, View control)
     {
         Grid grid = new() { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], ColumnSpacing = 8 };

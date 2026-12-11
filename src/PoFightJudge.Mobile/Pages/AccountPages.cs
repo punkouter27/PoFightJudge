@@ -85,9 +85,16 @@ public sealed class SettingsPage(ApiClient api, Session session, MobileConfig co
         VerticalStackLayout body = Ui.Stack(10);
         Content = new ScrollView { Content = body, Padding = 16 };
         bool signedIn = await session.RefreshAsync() && session.SignedIn;
+
+        // A dev guest's name is its raw id ("GUEST-…"): say "Guest" instead.
+        static string Who(AuthMeDto? me) => me?.Email ?? (me?.Name ?? me?.UserId) switch
+        {
+            { } name when !name.StartsWith("GUEST-", StringComparison.OrdinalIgnoreCase) => name,
+            _ => "Guest (dev sign-in)",
+        };
         body.Add(Ui.Card(Ui.Stack(6,
             Ui.H2("Account"),
-            Ui.Text(signedIn ? session.Me?.Email ?? session.Me?.Name ?? session.Me?.UserId : "Not signed in"),
+            Ui.Text(signedIn ? Who(session.Me) : "Not signed in"),
             signedIn ? Ui.Secondary("Sign out", SignOutAsync) : Ui.Primary("Sign in", () => Shell.Current.GoToAsync("login")))));
 
         body.Add(Ui.Card(Ui.Stack(6,
@@ -104,7 +111,7 @@ public sealed class SettingsPage(ApiClient api, Session session, MobileConfig co
         body.Add(Ui.Card(Ui.Stack(6,
             Ui.H2("Server"),
             Ui.Muted($"Microsoft sign-in needs the redirect {MobileConfig.RedirectUri} on the app registration. Debug: scripts/mobile-dev.ps1."),
-            baseUrl, clientId,
+            Ui.Muted("API address"), baseUrl, Ui.Muted("Entra client id"), clientId,
             Ui.Secondary("Save", async () =>
             {
                 bool moved = baseUrl.Text?.TrimEnd('/') != config.BaseUrl;
