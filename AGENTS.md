@@ -17,6 +17,7 @@ Concise agent guide for **PoFightJudge** (.NET 10 Blazor WASM + Minimal API). Se
 Test caps: Unit ≤ 100, Integration ≤ 50, E2EAPI ≤ 25, E2EUI ≤ 25 (enforced by `InfraTests`).
 
 ```powershell
+dotnet run --project src/PoFightJudge.Api # restart to review changes
 dotnet build PoFightJudge.slnx -c Release
 dotnet format PoFightJudge.slnx --verify-no-changes --no-restore
 dotnet test tests/PoFightJudge.Unit -c Release --no-build
