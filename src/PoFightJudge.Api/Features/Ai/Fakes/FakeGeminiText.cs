@@ -2,20 +2,16 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bogus;
 using PoFightJudge.Api.Features.Diagnostics;
 
 namespace PoFightJudge.Api.Features.Ai.Fakes;
 
 /// <summary>
-/// The deterministic stand-in for <see cref="IGeminiText"/> when there is no key (or the flag forces it). It reads
-/// the request's response schema and synthesizes JSON that satisfies it — objects, enums, integer ranges, arrays —
-/// so every schema'd caller (profile generation, WATCH rounds, the judge) gets a well-formed answer without a
-/// hand-written fake per feature. Seeded from the prompt, so the same input yields the same output.
+/// Deterministic stand-in for <see cref="IGeminiText"/> when fakes are enabled. Reads the request's response schema
+/// and synthesizes conforming JSON using a seeded PRNG — zero external dependencies.
 /// </summary>
 public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDelay = null) : IGeminiText
 {
-
     private static readonly string[] Lines =
     [
         "Look, the thing is, I did the dishes on Tuesday and nobody threw me a parade.",
@@ -23,6 +19,18 @@ public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDela
         "Honestly? The thermostat is a shared resource and I am the only one sharing.",
         "Can I just say, the calendar exists for a reason and the reason is you.",
     ];
+
+    private static readonly string[] Names = ["Alex Morgan", "Sam Taylor", "Jordan Ellis", "Casey Brooks", "Morgan Reed"];
+    private static readonly string[] Jobs = ["Architect", "Accountant", "Chef", "Teacher", "Product Manager"];
+    private static readonly string[] Sentences =
+    [
+        "You promised to handle it before dinner and still left it sitting there.",
+        "The point is not the thermostat, it is that nobody checks before changing it.",
+        "Look at the actual numbers from last month instead of guessing.",
+        "We both agreed on the schedule and then it quietly went out the window.",
+    ];
+
+    private const string TagAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 
     private readonly TimeSpan _chunkDelay = chunkDelay ?? TimeSpan.FromMilliseconds(30);
 
@@ -55,18 +63,17 @@ public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDela
     /// <summary>Schema in, conforming JSON out; without a schema, one canned spoken line.</summary>
     public static string Synthesize(GeminiTextRequest request)
     {
-        var faker = new Faker("en") { Random = new Randomizer(Seed(request.Prompt.User)) };
+        var rng = new Random(Seed(request.Prompt.User));
         if (request.ResponseSchema is null)
         {
-            return faker.PickRandom(Lines);
+            return Pick(rng, Lines);
         }
 
-        return FromSchema(request.ResponseSchema, faker, "root", depth: 0)?.ToJsonString(JsonSerializerOptions.Web) ?? "{}";
+        return FromSchema(request.ResponseSchema, rng, "root", depth: 0)?.ToJsonString(JsonSerializerOptions.Web) ?? "{}";
     }
 
     private static int Seed(string text)
     {
-        // A stable hash: string.GetHashCode is randomized per process, which would make the fake non-deterministic.
         unchecked
         {
             var hash = 17;
@@ -81,7 +88,7 @@ public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDela
 
     private static int Estimate(GeminiPrompt prompt) => (prompt.System.Length + prompt.User.Length) / 4;
 
-    private static JsonNode? FromSchema(JsonNode schema, Faker faker, string name, int depth)
+    private static JsonNode? FromSchema(JsonNode schema, Random rng, string name, int depth)
     {
         if (schema is not JsonObject s || depth > 8)
         {
@@ -90,7 +97,7 @@ public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDela
 
         if (s["enum"] is JsonArray options && options.Count > 0)
         {
-            return JsonValue.Create(options[faker.Random.Int(0, options.Count - 1)]?.GetValue<string>() ?? string.Empty);
+            return JsonValue.Create(options[rng.Next(options.Count)]?.GetValue<string>() ?? string.Empty);
         }
 
         var type = s["type"]?.GetValue<string>()?.ToUpperInvariant() ?? "OBJECT";
@@ -104,7 +111,7 @@ public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDela
                     {
                         if (property.Value is not null)
                         {
-                            result[property.Key] = FromSchema(property.Value, faker, property.Key, depth + 1);
+                            result[property.Key] = FromSchema(property.Value, rng, property.Key, depth + 1);
                         }
                     }
                 }
@@ -114,36 +121,35 @@ public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDela
                 var min = (int?)Number(s["minItems"]) ?? 1;
                 var max = (int?)Number(s["maxItems"]) ?? Math.Max(min, 2);
                 var array = new JsonArray();
-                var count = faker.Random.Int(min, Math.Max(min, max));
+                var count = rng.Next(min, Math.Max(min, max) + 1);
                 for (var i = 0; i < count; i++)
                 {
-                    array.Add(s["items"] is { } items ? FromSchema(items, faker, name, depth + 1) : JsonValue.Create(faker.Lorem.Word()));
+                    array.Add(s["items"] is { } items ? FromSchema(items, rng, name, depth + 1) : JsonValue.Create("point"));
                 }
 
                 return array;
             case "INTEGER":
                 var lo = (int?)Number(s["minimum"]) ?? 0;
                 var hi = (int?)Number(s["maximum"]) ?? 100;
-                return JsonValue.Create(faker.Random.Int(lo, Math.Max(lo, hi)));
+                return JsonValue.Create(rng.Next(lo, Math.Max(lo, hi) + 1));
             case "NUMBER":
                 var nlo = Number(s["minimum"]) ?? 0;
                 var nhi = Number(s["maximum"]) ?? 1;
-                return JsonValue.Create(Math.Round(faker.Random.Double(nlo, Math.Max(nlo, nhi)), 2));
+                return JsonValue.Create(Math.Round(nlo + (rng.NextDouble() * Math.Max(0, nhi - nlo)), 2));
             case "BOOLEAN":
-                return JsonValue.Create(faker.Random.Bool());
+                return JsonValue.Create(rng.Next(2) == 0);
             default:
-                var text = StringFor(name, faker);
+                var text = StringFor(name, rng);
                 var minLength = (int?)Number(s["minLength"]) ?? 0;
                 while (text.Length < minLength)
                 {
-                    text += " " + faker.Lorem.Sentence(8);
+                    text += " " + Pick(rng, Sentences);
                 }
 
                 return JsonValue.Create(text);
         }
     }
 
-    /// <summary>Schema bounds arrive as whatever numeric type the author used; a JsonValue only converts to its own.</summary>
     private static double? Number(JsonNode? node) =>
         node is JsonValue value
             ? value.TryGetValue<double>(out var d) ? d
@@ -153,35 +159,36 @@ public sealed class FakeGeminiText(AiLatencyTracker latency, TimeSpan? chunkDela
             : null
             : null;
 
-    /// <summary>A few property-name heuristics keep the fake readable where it shows on screen; everything else is a sentence.</summary>
-    private static string StringFor(string name, Faker faker)
+    private static string StringFor(string name, Random rng)
     {
         var key = name.ToLowerInvariant();
         if (key.Contains("initials", StringComparison.Ordinal))
         {
-            return faker.Random.String2(3, "ABCDEFGHJKLMNPQRSTUVWXYZ");
+            return new string([TagAlphabet[rng.Next(TagAlphabet.Length)], TagAlphabet[rng.Next(TagAlphabet.Length)], TagAlphabet[rng.Next(TagAlphabet.Length)]]);
         }
 
         if (key.EndsWith("name", StringComparison.Ordinal))
         {
-            return faker.Name.FullName();
+            return Pick(rng, Names);
         }
 
         if (key.Contains("occupation", StringComparison.Ordinal) || key.Contains("job", StringComparison.Ordinal))
         {
-            return faker.Name.JobTitle();
+            return Pick(rng, Jobs);
         }
 
         if (key.Contains("line", StringComparison.Ordinal) || key.Contains("quote", StringComparison.Ordinal))
         {
-            return faker.PickRandom(Lines);
+            return Pick(rng, Lines);
         }
 
         if (key.Contains("age", StringComparison.Ordinal))
         {
-            return faker.Random.Int(25, 70).ToString(CultureInfo.InvariantCulture);
+            return rng.Next(25, 71).ToString(CultureInfo.InvariantCulture);
         }
 
-        return faker.Lorem.Sentence(faker.Random.Int(5, 12));
+        return Pick(rng, Sentences);
     }
+
+    private static string Pick(Random rng, string[] values) => values[rng.Next(values.Length)];
 }

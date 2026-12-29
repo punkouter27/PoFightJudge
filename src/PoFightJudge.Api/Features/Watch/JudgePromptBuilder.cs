@@ -39,7 +39,8 @@ public static class JudgePromptBuilder
         Respond with a JSON object carrying the winner's initials — or NEITHER if the two
         were genuinely even — a two or three sentence verdict naming the specific strengths
         that won it and the specific fallacies or evasions that lost it, and a 0-100 score
-        for each spouse.
+        for each spouse. Refer to each person by their actual name (never internal labels
+        like "The husband (GOR)" or "Wife (HRC)"), and use plain text with no markdown.
         """;
 
     public static GeminiPrompt Build(Profile husband, Profile wife, IReadOnlyList<RoundContext> rounds, string? topic = null)

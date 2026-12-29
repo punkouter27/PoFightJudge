@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <!-- Key Vault is the only secret store, locally and in Azure (SPEC §2); no user-secrets id on purpose. -->
-    <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../PoFightJudge.Shared/PoFightJudge.Shared.csproj" />
@@ -10,11 +9,9 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="Microsoft.Identity.Web" />
-    <PackageReference Include="Scalar.AspNetCore" />
     <PackageReference Include="Carter" />
     <PackageReference Include="AspNetCore.HealthChecks.Uris" />
     <PackageReference Include="Azure.Identity" />
@@ -25,13 +22,10 @@
     <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.Console" />
-    <PackageReference Include="Serilog.Sinks.Seq" />
     <PackageReference Include="Serilog.Enrichers.Environment" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="Concentus" />
     <PackageReference Include="Concentus.Oggfile" />
     <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
-    <PackageReference Include="Bogus" />
-    <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 </Project>

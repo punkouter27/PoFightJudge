@@ -61,8 +61,6 @@
 </PageShell>
 
 @code {
-    [Inject] private IServiceProvider Services { get; set; } = default!;
-
     /// <summary>The first question: who is arguing.</summary>
     private RenderFragment CastStep => @<div class="step">
             <SetupStep Problem="@Problem" Touched="@_touched">
@@ -74,8 +72,17 @@
                         <ProfilePicker Cast="@_cast" AnyRole="true" Caption="Who are you arguing with?"
                                        Side="@_opponent" SideChanged="@OpponentChosenAsync" />
                         <div class="you po-card po-card--quiet">
-                            <span class="po-eyebrow">You</span>
-                            <span class="seat po-display">@YourSeat</span>
+                            <div class="you-head">
+                                <div>
+                                    <span class="po-eyebrow">You</span>
+                                    <span class="seat po-display">@YourSeat</span>
+                                </div>
+                                @if (_opponent is not null)
+                                {
+                                    <RadzenButton Text="Swap seat" Icon="swap_horiz" ButtonStyle="ButtonStyle.Base"
+                                                  Variant="Variant.Text" Size="ButtonSize.Small" Click="@SwapSeatAsync" />
+                                }
+                            </div>
                             <RadzenFormField Text="Your tag" Variant="Variant.Outlined">
                                 <ChildContent>
                                     @* Published on every keystroke, so Start answers the tag as it is typed. *@
@@ -103,8 +110,8 @@
                         <ProfilePicker Cast="@_cast" IsWife="true" Excluded="@_husband?.Id" Side="@_wife" SideChanged="@(s => (_wife, _touched) = (s, true))" />
                     }
                 </Sides>
-                <First><SpeakerCard Side="@_husband" Profile="@ProfileFor(_husband)" IsWife="false" Stance="@HusbandStance" /></First>
-                <Second><SpeakerCard Side="@_wife" Profile="@ProfileFor(_wife)" IsWife="true" Stance="@HusbandStance?.Opposite()" /></Second>
+                <First><SpeakerCard Side="@_husband" Profile="@ProfileFor(_husband)" IsWife="false" Stance="@HusbandStance" AllowHumanHint="@IsOnePlayer" /></First>
+                <Second><SpeakerCard Side="@_wife" Profile="@ProfileFor(_wife)" IsWife="true" Stance="@HusbandStance?.Opposite()" AllowHumanHint="@IsOnePlayer" /></Second>
             </SetupStep>
         </div>;
 
@@ -145,11 +152,10 @@
         Nav.LocationChanged -= OnLocationChanged;
     }
 
-    /// <summary>One question gives way to the next, and it sounds like it.</summary>
     private Task TurnAsync(int step)
     {
         _step = step;
-        return Services.CueAsync(Sfx.Whoosh);
+        return Task.CompletedTask;
     }
 
     private List<ProfileDto> _cast = [];
@@ -158,6 +164,7 @@
 
     /// <summary>1P only: the profile chosen as the opponent, and the tag the person argues under.</summary>
     private MatchSide? _opponent;
+    private bool _swapSeat;
     private string _tag = string.Empty;
     private string _topic = string.Empty;
 
@@ -194,7 +201,9 @@
     /// <summary>Which seat the opponent's role leaves for the person. Reads as a statement, because it is one.</summary>
     private string YourSeat => _opponent is null
         ? "whichever side they are not"
-        : RoleOf(_opponent) == ProfileRole.Husband ? "the wife" : "the husband";
+        : OpponentInHusbandSeat ? "the wife" : "the husband";
+
+    private bool OpponentInHusbandSeat => _opponent is not null && ((RoleOf(_opponent) == ProfileRole.Husband) ^ _swapSeat);
 
     /// <summary>The setup's rules, from Shared beside the request validators the API runs on every round.</summary>
     private static readonly WatchSetupValidator Rules = new();
@@ -225,6 +234,13 @@
     private Task OpponentChosenAsync(MatchSide? side)
     {
         _opponent = side;
+        _swapSeat = false;
+        return SeatAsync();
+    }
+
+    private Task SwapSeatAsync()
+    {
+        _swapSeat = !_swapSeat;
         return SeatAsync();
     }
 
@@ -247,7 +263,7 @@
 
         var tag = Initials.Normalize(_tag);
         var you = tag.Length == 0 ? null : MatchSide.Human(tag);
-        if (RoleOf(_opponent) == ProfileRole.Husband)
+        if (OpponentInHusbandSeat)
         {
             _husband = _opponent;
             _wife = you;

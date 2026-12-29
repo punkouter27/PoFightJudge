@@ -25,7 +25,7 @@ public static class SeedProfiles
             LogicVsEmotion = 90, Patience = 22, HoldsGrudges = 99, Jealousy = 90,
             CommonArguments = "talking about things that are a disgrace, tell people they should be ashamed of themselves, biden ruined economy, talking about people coming up to him and saying 'SIR' and praising him",
             Philosophy = "Nobody knows more about it than me, believe me.",
-            TtsSettings = new TtsSettingsDto { Pitch = 0.6, Speed = 0.7, VoiceName = "Charon", FishReferenceId = "5196af35f6ff4a0dbf541793fc9f2157" },
+            TtsSettings = new TtsSettingsDto { Pitch = 0.6, Speed = 0.7, VoiceName = "Charon" },
         },
         new()
         {
@@ -66,7 +66,7 @@ public static class SeedProfiles
             LogicVsEmotion = 70, Patience = 8, HoldsGrudges = 25, Jealousy = 20,
             CommonArguments = "the state of the kitchen, whether it was actually seasoned, who left the fridge like that, doing it properly the first time instead of twice",
             Philosophy = "Do it properly or do not do it. There is no third way.",
-            TtsSettings = new TtsSettingsDto { Pitch = 1.0, Speed = 1.1, VoiceName = "Fenrir", FishReferenceId = "e605a2a42b0a44ccb7af2e42e1676c92" },
+            TtsSettings = new TtsSettingsDto { Pitch = 1.0, Speed = 1.1, VoiceName = "Fenrir" },
         },
         new()
         {
@@ -76,7 +76,7 @@ public static class SeedProfiles
             LogicVsEmotion = 35, Patience = 70, HoldsGrudges = 20, Jealousy = 30,
             CommonArguments = "whether the gym counts as family time, the cigars, how many hours of sleep is enough, the machines in the garage nobody else uses",
             Philosophy = "There is no such thing as cannot. You have simply not done the reps yet.",
-            TtsSettings = new TtsSettingsDto { Pitch = 0.85, Speed = 0.9, VoiceName = "Charon", FishReferenceId = "2c7b5d7a86cb4c23bba9599c8eaafad6" },
+            TtsSettings = new TtsSettingsDto { Pitch = 0.85, Speed = 0.9, VoiceName = "Charon" },
         },
     ];
 }

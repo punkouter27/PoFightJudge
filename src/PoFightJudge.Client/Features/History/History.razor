@@ -118,7 +118,7 @@
                                 }
                                 else
                                 {
-                                    <strong>@match.Winner</strong>
+                                    <strong>🏆 @WinnerName(match)</strong>
                                 }
                                 @if (match.IsFake)
                                 {
@@ -152,10 +152,6 @@
 </PageShell>
 
 @code {
-    [Inject] private IServiceProvider Services { get; set; } = default!;
-
-    /// <summary>How long to wait after the last keystroke before asking. Short enough to feel live, long enough that
-    /// typing a word is one request rather than five.</summary>
     private static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(300);
 
     private readonly CancellationTokenSource _leaving = new();
@@ -194,6 +190,11 @@
 
     /// <summary>Whether anything has been asked of the list. Decides which empty state is the true one.</summary>
     private bool IsNarrowed => _mode is not null || _text.Trim().Length > 0 || _from is not null || _to is not null;
+
+    private static string WinnerName(MatchDto match) =>
+        string.Equals(match.Winner, match.Side1.Id, StringComparison.OrdinalIgnoreCase) ? match.Side1.DisplayName
+        : string.Equals(match.Winner, match.Side2.Id, StringComparison.OrdinalIgnoreCase) ? match.Side2.DisplayName
+        : match.Winner;
 
     protected override async Task OnInitializedAsync()
     {
@@ -393,9 +394,6 @@
         try
         {
             await Api.DeleteMatchAsync(match.Id);
-
-            // Struck from the record.
-            await Services.CueAsync(Sfx.Gavel);
 
             // A new list rather than a removal: the list is bound to the instance, and it re-reads when it changes.
             _matches = [.. _matches.Where(m => m.Id != match.Id)];

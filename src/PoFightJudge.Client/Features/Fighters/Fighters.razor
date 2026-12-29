@@ -2,8 +2,6 @@
 @inject IApiClient Api
 @inject NavigationManager Nav
 
-@inject IJSRuntime JS
-
 <PageTitle>Leaderboard · PoFightJudge</PageTitle>
 
 <PageShell Width="PageShell.ShellWidth.Standard" Title="Leaderboard">
@@ -49,7 +47,7 @@
                on its own, ranked together. *@
             <section class="views" aria-label="Standings">
                 <p class="po-muted cut-off">People and the cast together. Anybody with fewer than @MinimumMatches games is left off.</p>
-                <Board Rows="@_board" Empty="Nobody has played twice yet." />
+                <Board Rows="@_board" Empty="Nobody has played twice yet." OnOpen="@(id => Nav.NavigateTo($"fighters/{id}"))" />
             </section>
         }
         </div>
@@ -63,7 +61,6 @@
     /// <summary>The top three by rating, for the cards above the tabs.</summary>
     private IReadOnlyList<FighterStatsDto> _podium = [];
 
-    private bool _foiled;
     private bool _loading = true;
     private string? _error;
 
@@ -85,25 +82,6 @@
         finally
         {
             _loading = false;
-        }
-    }
-
-    /// <summary>Once the cards are in the page, their foil is set turning. Decoration: a browser that will not, will not.</summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_foiled || _podium.Count == 0)
-        {
-            return;
-        }
-
-        _foiled = true;
-        try
-        {
-            await JS.InvokeVoidAsync("PoFx.holo", ".foil");
-        }
-        catch (JSException)
-        {
-            // Still cards; just still.
         }
     }
 }

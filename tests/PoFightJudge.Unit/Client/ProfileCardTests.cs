@@ -1,6 +1,7 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using PoFightJudge.Client.Features.Fighters.Components;
 using PoFightJudge.Client.Layout.Components;
 using PoFightJudge.Client.Services;
 using PoFightJudge.Shared.Identifiers;
@@ -19,7 +20,6 @@ public sealed class ProfileCardTests : BunitContext, IAsyncLifetime
     {
         Services.AddSingleton(Substitute.For<IApiClient>());
         Services.AddScoped<AudioInterop>();
-        Services.AddScoped<SfxInterop>();
         Services.AddSingleton(Substitute.For<Blazored.LocalStorage.ILocalStorageService>());
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
@@ -78,8 +78,6 @@ public sealed class ProfilesPageTests : BunitContext, IAsyncLifetime
         Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(_api);
         Services.AddScoped<AudioInterop>();
-        Services.AddScoped<SfxInterop>();
-        Services.AddSingleton(Substitute.For<Blazored.LocalStorage.ILocalStorageService>());
         _api.GetProfilesAsync(Arg.Any<CancellationToken>()).Returns(
         [
             new ProfileDto

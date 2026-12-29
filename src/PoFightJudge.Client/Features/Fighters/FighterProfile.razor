@@ -8,7 +8,6 @@
 
 @inject Viewport Viewport
 @inject Blazored.LocalStorage.ILocalStorageService Storage
-@inject IServiceProvider Services
 @implements IDisposable
 
 <PageTitle>@Title · PoFightJudge</PageTitle>
@@ -38,25 +37,41 @@
         else
         {
             <div class="head po-card">
-                @* The rename is a form: the Shared rules run as it is typed and again on save, and their message sits
-                   under the box rather than in a toast after the fact. *@
-                <RadzenTemplateForm TItem="RenameForm" Data="@_rename" Submit="@RenameAsync">
-                    <FluentValidationValidator TModel="RenameForm" TRequest="RenameFighterRequest" @ref="_renameRules"
-                                               Validator="@RenameRules" Project="@(f => new RenameFighterRequest(f.DisplayName))" />
+                @if (_profile.IsCast)
+                {
                     <div class="who">
+                        @if (_profile.HasFace)
+                        {
+                            <RadzenImage Path="@ApiRoutes.Profiles.Face(ProfileId.From(_profile.Fighter.Tag))" AlternateText="@Title" class="po-face" />
+                        }
                         <span class="tag po-display">@_profile.Fighter.Tag</span>
-                        <div class="name-field">
-                            <RadzenTextBox @bind-Value="_rename.DisplayName" Name="DisplayName" Placeholder="Give them a name"
-                                           MaxLength="@WatchLimits.MaxNameLength" aria-label="Display name" class="name" />
-                            <ValidationMessage For="@(() => _rename.DisplayName)" />
-                        </div>
-                        <RadzenButton ButtonType="ButtonType.Submit" Text="@(_saving ? "Saving…" : "Save name")" Icon="save"
-                                      ButtonStyle="ButtonStyle.Primary" Variant="Variant.Flat" Size="ButtonSize.Small"
-                                      Disabled="@(!CanRename || _saving)" IsBusy="@_saving" />
+                        <span class="po-chip po-chip--accent">Cast persona · @_profile.Fighter.Role</span>
                     </div>
-                </RadzenTemplateForm>
-                <RadzenButton Icon="delete" Text="Forget them" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small"
-                              Click="ForgetAsync" />
+                    <RadzenButton Icon="groups" Text="All profiles" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                                  Click="@(() => Nav.NavigateTo("profiles"))" />
+                }
+                else
+                {
+                    @* The rename is a form: the Shared rules run as it is typed and again on save, and their message sits
+                       under the box rather than in a toast after the fact. *@
+                    <RadzenTemplateForm TItem="RenameForm" Data="@_rename" Submit="@RenameAsync">
+                        <FluentValidationValidator TModel="RenameForm" TRequest="RenameFighterRequest" @ref="_renameRules"
+                                                   Validator="@RenameRules" Project="@(f => new RenameFighterRequest(f.DisplayName))" />
+                        <div class="who">
+                            <span class="tag po-display">@_profile.Fighter.Tag</span>
+                            <div class="name-field">
+                                <RadzenTextBox @bind-Value="_rename.DisplayName" Name="DisplayName" Placeholder="Give them a name"
+                                               MaxLength="@WatchLimits.MaxNameLength" aria-label="Display name" class="name" />
+                                <ValidationMessage For="@(() => _rename.DisplayName)" />
+                            </div>
+                            <RadzenButton ButtonType="ButtonType.Submit" Text="@(_saving ? "Saving…" : "Save name")" Icon="save"
+                                          ButtonStyle="ButtonStyle.Primary" Variant="Variant.Flat" Size="ButtonSize.Small"
+                                          Disabled="@(!CanRename || _saving)" IsBusy="@_saving" />
+                        </div>
+                    </RadzenTemplateForm>
+                    <RadzenButton Icon="delete" Text="Forget them" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text" Size="ButtonSize.Small"
+                                  Click="ForgetAsync" />
+                }
             </div>
 
             <div class="record po-card">
@@ -96,68 +111,80 @@
                 }
             </div>
 
-            <StyleProfilePanel Style="@_profile.Style" />
-
-            @* Counted, not read. The panel above is a model's opinion of how they argue; this is arithmetic on the
-               words themselves, and it is only worth a heading once somebody has actually said something. *@
-            @if (!_profile.Words.IsEmpty)
-            {
-                <h2 class="po-display section">How they talk</h2>
-                <p class="po-muted counted">
-                    Counted across @(_profile.Words.Debates == 1 ? "one fight" : $"{_profile.Words.Debates} fights").
-                    Rates are per hundred words, so turning up more often does not inflate them.
-                </p>
-                @foreach (var group in new[] { StatGroup.Words, StatGroup.Manner })
-                {
-                    <div class="stats">
-                        @foreach (var stat in CareerStatFormat.Describe(_profile.Words).Where(s => s.Group == group))
+            <RadzenTabs RenderMode="TabRenderMode.Client" class="profile-tabs">
+                <Tabs>
+                    <RadzenTabsItem Text="Insights">
+                        <FighterInsightsPanel Insights="@_profile.Insights" />
+                        @if (_profile.Insights is null || _profile.Stats.Fights == 0)
                         {
-                            <StatTile Stat="@stat" />
+                            <EmptyState Icon="insights" Title="No insights yet" Text="Insights appear once debates are on the record." />
                         }
-                    </div>
-                }
-            }
+                    </RadzenTabsItem>
 
-            <h2 class="po-display section">What they argued</h2>
-            @if (_results.Count == 0)
-            {
-                <EmptyState Icon="history" Title="Nothing on the record" Text="Their debates will appear here once one has been read." />
-            }
-            else
-            {
-                <RadzenDataGrid Data="@_results" TItem="FighterResultDto" AllowSorting="true" AllowPaging="true" PageSize="10" Density="Density.Compact" class="results">
-                    <Columns>
-                        @* 33rem of declared width on a 356 px screen. Stacked on a phone, the same five facts. *@
-                        <RadzenDataGridColumn TItem="FighterResultDto" Title="Result" Visible="@Viewport.IsPhone" Sortable="false">
-                            <Template Context="row">
-                                <div class="po-stacked">
-                                    <span class="po-stacked__head">
-                                        <ModeBadge Mode="@row.Mode" />
-                                        <span class="po-stacked__strong">@StatFormat.Topic(row.Topic)</span>
-                                    </span>
-                                    <span class="po-stacked__fine po-muted">
-                                        vs @row.Opponent · @(row.Draw ? "draw" : row.Won ? "won" : "lost") @row.Score
-                                        · @row.At.LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)
-                                    </span>
+                    <RadzenTabsItem Text="Style &amp; words">
+                        <StyleProfilePanel Style="@_profile.Style" />
+
+                        @if (!_profile.Words.IsEmpty)
+                        {
+                            <h2 class="po-display section">How they talk</h2>
+                            <p class="po-muted counted">
+                                Counted across @(_profile.Words.Debates == 1 ? "one fight" : $"{_profile.Words.Debates} fights").
+                                Rates are per hundred words, so turning up more often does not inflate them.
+                            </p>
+                            @foreach (var group in new[] { StatGroup.Words, StatGroup.Manner })
+                            {
+                                <div class="stats">
+                                    @foreach (var stat in CareerStatFormat.Describe(_profile.Words).Where(s => s.Group == group))
+                                    {
+                                        <StatTile Stat="@stat" />
+                                    }
                                 </div>
-                            </Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="FighterResultDto" Title="When" Width="10rem" Visible="@(!Viewport.IsPhone)" Property="@nameof(FighterResultDto.At)">
-                            <Template Context="row">@row.At.LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)</Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="FighterResultDto" Title="Kind" Width="8rem" Visible="@(!Viewport.IsPhone)" Sortable="false">
-                            <Template Context="row"><ModeBadge Mode="@row.Mode" /></Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="FighterResultDto" Title="Against" Width="8rem" Visible="@(!Viewport.IsPhone)" Property="@nameof(FighterResultDto.Opponent)" />
-                        <RadzenDataGridColumn TItem="FighterResultDto" Title="About" Visible="@(!Viewport.IsPhone)" Property="@nameof(FighterResultDto.Topic)">
-                            <Template Context="row">@StatFormat.Topic(row.Topic)</Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="FighterResultDto" Title="Result" Width="8rem" Visible="@(!Viewport.IsPhone)" Sortable="false">
-                            <Template Context="row">@(row.Draw ? "Draw" : row.Won ? "Won" : "Lost") <span class="po-muted">@row.Score</span></Template>
-                        </RadzenDataGridColumn>
-                    </Columns>
-                </RadzenDataGrid>
-            }
+                            }
+                        }
+                    </RadzenTabsItem>
+
+                    <RadzenTabsItem Text="@($"History ({_results.Count})")">
+                        @if (_results.Count == 0)
+                        {
+                            <EmptyState Icon="history" Title="Nothing on the record" Text="Their debates will appear here once one has been read." />
+                        }
+                        else
+                        {
+                            <RadzenDataGrid Data="@_results" TItem="FighterResultDto" AllowSorting="true" AllowPaging="true" PageSize="10" Density="Density.Compact" class="results">
+                                <Columns>
+                                    <RadzenDataGridColumn TItem="FighterResultDto" Title="Result" Visible="@Viewport.IsPhone" Sortable="false">
+                                        <Template Context="row">
+                                            <div class="po-stacked">
+                                                <span class="po-stacked__head">
+                                                    <ModeBadge Mode="@row.Mode" />
+                                                    <span class="po-stacked__strong">@StatFormat.Topic(row.Topic)</span>
+                                                </span>
+                                                <span class="po-stacked__fine po-muted">
+                                                    vs @row.Opponent · @(row.Draw ? "draw" : row.Won ? "won" : "lost") @row.Score
+                                                    · @row.At.LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)
+                                                </span>
+                                            </div>
+                                        </Template>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn TItem="FighterResultDto" Title="When" Width="10rem" Visible="@(!Viewport.IsPhone)" Property="@nameof(FighterResultDto.At)">
+                                        <Template Context="row">@row.At.LocalDateTime.ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)</Template>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn TItem="FighterResultDto" Title="Kind" Width="8rem" Visible="@(!Viewport.IsPhone)" Sortable="false">
+                                        <Template Context="row"><ModeBadge Mode="@row.Mode" /></Template>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn TItem="FighterResultDto" Title="Against" Width="8rem" Visible="@(!Viewport.IsPhone)" Property="@nameof(FighterResultDto.Opponent)" />
+                                    <RadzenDataGridColumn TItem="FighterResultDto" Title="About" Visible="@(!Viewport.IsPhone)" Property="@nameof(FighterResultDto.Topic)">
+                                        <Template Context="row">@StatFormat.Topic(row.Topic)</Template>
+                                    </RadzenDataGridColumn>
+                                    <RadzenDataGridColumn TItem="FighterResultDto" Title="Result" Width="8rem" Visible="@(!Viewport.IsPhone)" Sortable="false">
+                                        <Template Context="row">@(row.Draw ? "Draw" : row.Won ? "Won" : "Lost") <span class="po-muted">@row.Score</span></Template>
+                                    </RadzenDataGridColumn>
+                                </Columns>
+                            </RadzenDataGrid>
+                        }
+                    </RadzenTabsItem>
+                </Tabs>
+            </RadzenTabs>
         }
         </div>
     </ChildContent>
@@ -241,15 +268,9 @@
     /// <summary>They have climbed a tier since this page was last looked at, on this browser.</summary>
     private bool _promoted;
 
-    private bool _celebrated;
-
     /// <summary>Whose tier has been measured, so a page that loads twice does not find the climb already spent.</summary>
     private string? _measured;
 
-    /// <summary>
-    /// Measures their tier against the last one this browser saw for them, and remembers the new one. The first look
-    /// at anybody is not a climb: there is nothing to have climbed from.
-    /// </summary>
     private async Task CheckTierAsync()
     {
         if (_profile is null || string.Equals(_measured, _profile.Fighter.Tag, StringComparison.Ordinal))
@@ -268,23 +289,6 @@
         }
         catch (Exception ex) when (ex is Microsoft.JSInterop.JSException or InvalidOperationException)
         {
-            // Storage blocked: nothing to compare against, so nothing to celebrate.
-        }
-    }
-
-    /// <summary>A climb is announced once the badge is on the page: the level-up, and sparks thrown off it.</summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!_promoted || _celebrated)
-        {
-            return;
-        }
-
-        _celebrated = true;
-        await Services.CueAsync(Sfx.LevelUp);
-        if (Services.GetService(typeof(ParticleInterop)) is ParticleInterop particles)
-        {
-            await particles.BurstAsync(".record", ParticleInterop.Sparks, ".tier");
         }
     }
 

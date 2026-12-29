@@ -10,7 +10,9 @@
            Lead="Every CPU and 1P match is two of these: the default cast, and everybody who has played. Their records come from their games.">
     <Actions>
         <div class="cast-actions">
-        <RadzenButton Text="Load default cast" Icon="groups" ButtonStyle="ButtonStyle.Secondary" Variant="Variant.Outlined" Click="@SeedAsync" IsBusy="@_seeding" BusyText="Loading…" />
+            <RadzenButton Text="Load default cast" Icon="groups" ButtonStyle="ButtonStyle.Secondary" Variant="Variant.Outlined"
+                          title="Restores the built-in cast without deleting any match history or records."
+                          Click="@SeedAsync" IsBusy="@_seeding" BusyText="Loading…" />
         </div>
     </Actions>
     <ChildContent>

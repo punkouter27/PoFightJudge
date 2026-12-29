@@ -27,7 +27,6 @@ public sealed class HomeTests : BunitContext
         Services.AddRadzenComponents();
         Services.AddSingleton(Substitute.For<ILocalStorageService>());
         Services.AddSingleton(_api);
-        Services.AddScoped<GfxInterop>();
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 

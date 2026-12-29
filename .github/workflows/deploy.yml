@@ -1,16 +1,5 @@
 name: Build & Deploy
 
-# Build & Deploy workflow: check formatting, build, run the Unit tier, publish,
-# deploy to App Service, confirm the new build is the one answering. A red check stops the deploy
-# and the live site keeps its last good build. Integration, E2E and Bicep run locally, not here.
-#
-# Repo variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (GitHub OIDC sign-in),
-#                 AZURE_WEBAPP_NAME, AZURE_RESOURCE_GROUP (what is deployed, where).
-# Optional hooks: scripts/ci-package.ps1 -PublishDir   adds files to the package
-#                 scripts/pre-deploy.ps1 -BaseUrl      prepares the live site before deploy
-#                 (hooks get $env:APP, $env:RG and $env:BASE_URL)
-# Layout it relies on: one *.slnx at the root, global.json, src/*.Api/*.csproj, tests/*.Unit/*.csproj.
-
 on:
   push:
     branches: [master]
@@ -29,21 +18,17 @@ jobs:
   deploy:
     name: Build & deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write   # azure/login OIDC
+      id-token: write
     environment:
       name: production
       url: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
-    env:   # the hooks read these
-      APP: ${{ vars.AZURE_WEBAPP_NAME }}
-      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
-      BASE_URL: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # the build stamp and MinVer read git history
+          fetch-depth: 1
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -67,21 +52,11 @@ jobs:
       - name: Publish
         run: dotnet publish src/*.Api/*.csproj -c Release --no-build -o publish
 
-      - name: Package extras (scripts/ci-package.ps1)
-        if: hashFiles('scripts/ci-package.ps1') != ''
-        shell: pwsh
-        run: ./scripts/ci-package.ps1 -PublishDir publish
-
       - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Prepare the live site (scripts/pre-deploy.ps1)
-        if: hashFiles('scripts/pre-deploy.ps1') != ''
-        shell: pwsh
-        run: ./scripts/pre-deploy.ps1 -BaseUrl "$env:BASE_URL"
 
       - uses: azure/webapps-deploy@v3
         with:
@@ -90,6 +65,8 @@ jobs:
           package: publish
 
       - name: Confirm this commit is live (/health/live X-Commit)
+        env:
+          BASE_URL: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
         run: |
           for attempt in $(seq 1 40); do
             commit=$(curl -s -D - -o /dev/null --max-time 20 "$BASE_URL/health/live" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-commit" {print $2}' || true)

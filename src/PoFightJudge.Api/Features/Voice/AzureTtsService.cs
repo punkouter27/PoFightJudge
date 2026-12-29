@@ -14,6 +14,8 @@ namespace PoFightJudge.Api.Features.Voice;
 /// </summary>
 public sealed partial class AzureTtsService(IHttpClientFactory httpClients, GeminiModelOptions models, AiLatencyTracker latency, ILogger<AzureTtsService> logger) : ITtsProvider
 {
+    public const string Operation = "tts";
+
     public string Name => "azure";
 
     public bool IsFake => false;
@@ -26,10 +28,10 @@ public sealed partial class AzureTtsService(IHttpClientFactory httpClients, Gemi
 
         var started = Stopwatch.GetTimestamp();
         using var response = await client.PostAsync(new Uri("audio/speech", UriKind.Relative), content, ct);
-        await GeminiHttp.EnsureSuccessAsync(response, GeminiTtsService.Operation, ct);
+        await GeminiHttp.EnsureSuccessAsync(response, Operation, ct);
         var pcm = await response.Content.ReadAsByteArrayAsync(ct);
         var elapsed = Stopwatch.GetElapsedTime(started);
-        latency.Record(GeminiTtsService.Operation, elapsed.TotalMilliseconds);
+        latency.Record(Operation, elapsed.TotalMilliseconds);
 
         LogSynthesized(logger, models.Tts, settings.VoiceName, text.Length, elapsed.TotalMilliseconds, pcm.Length);
         return pcm.Length == 0 ? TtsAudio.None : TtsAudio.Pcm(Convert.ToBase64String(pcm));
@@ -46,12 +48,43 @@ public sealed partial class AzureTtsService(IHttpClientFactory httpClients, Gemi
             ["response_format"] = "pcm",
         };
 
-        if (GeminiTtsService.VoiceStyle(settings) is { } style)
+        if (VoiceStyle(settings) is { } style)
         {
             request["instructions"] = $"Speak {style}.";
         }
 
         return request;
+    }
+
+    /// <summary>The delivery direction alone ("slowly and deliberately, in a low, deep voice"), or null when neutral.</summary>
+    public static string? VoiceStyle(TtsSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var styles = new List<string>(3);
+        if (!string.IsNullOrWhiteSpace(settings.Accent))
+        {
+            styles.Add($"in a {settings.Accent.Trim()} accent");
+        }
+
+        if (settings.Pitch <= 0.85)
+        {
+            styles.Add("in a low, deep voice");
+        }
+        else if (settings.Pitch >= 1.2)
+        {
+            styles.Add("in a high-pitched voice");
+        }
+
+        if (settings.Speed <= 0.92)
+        {
+            styles.Add("slowly and deliberately");
+        }
+        else if (settings.Speed >= 1.15)
+        {
+            styles.Add("quickly");
+        }
+
+        return styles.Count == 0 ? null : string.Join(", ", styles);
     }
 
     [LoggerMessage(EventId = 3111, Level = LogLevel.Information, Message = "Azure TTS {Model} voice {Voice} synthesized {Chars} chars in {ElapsedMs:F0}ms ({Bytes} bytes)")]

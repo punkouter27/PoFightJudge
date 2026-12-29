@@ -49,39 +49,17 @@
 </PageShell>
 
 @code {
-    [Inject] private IServiceProvider Services { get; set; } = default!;
-
-    /// <summary>Who is arguing, and the seat each of them will have in the cast afterwards.</summary>
+    /// <summary>Who is arguing — streamlined to just the two fighter tags (roles default cleanly to Husband / Wife).</summary>
     private RenderFragment WhoStep => @<div class="step">
 <SetupStep Problem="@Problem" Touched="@_touched" PreviewLabel="Who is arguing">
     <Sides>
         <div class="fighter-setup">
             <FighterTagInput Label="Fighter one" Name="player1Tag" Tag="@_one" TagChanged="@OnOneChanged" Known="@_known" Excluded="@_two"
                              Error="@ErrorFor(nameof(CreateFightRequest.Player1Tag))" ShowError="@_refused" />
-            @* 2P has no husband or wife. The seat is for afterwards: what they say here becomes a persona that
-               CPU and 1P can put in an argument, and those channels pit a husband against a wife. *@
-            <div class="seat">
-                <span class="po-eyebrow">Argues as</span>
-                <RadzenSelectBar @bind-Value="_oneRole" TValue="ProfileRole" Name="player1Role" Size="ButtonSize.Small" aria-label="Fighter one argues as">
-                    <Items>
-                        <RadzenSelectBarItem Text="Husband" Value="@ProfileRole.Husband" />
-                        <RadzenSelectBarItem Text="Wife" Value="@ProfileRole.Wife" />
-                    </Items>
-                </RadzenSelectBar>
-            </div>
         </div>
         <div class="fighter-setup">
             <FighterTagInput Label="Fighter two" Name="player2Tag" Tag="@_two" TagChanged="@OnTwoChanged" Known="@_known" Excluded="@_one"
                              Error="@ErrorFor(nameof(CreateFightRequest.Player2Tag))" ShowError="@_refused" />
-            <div class="seat">
-                <span class="po-eyebrow">Argues as</span>
-                <RadzenSelectBar @bind-Value="_twoRole" TValue="ProfileRole" Name="player2Role" Size="ButtonSize.Small" aria-label="Fighter two argues as">
-                    <Items>
-                        <RadzenSelectBarItem Text="Husband" Value="@ProfileRole.Husband" />
-                        <RadzenSelectBarItem Text="Wife" Value="@ProfileRole.Wife" />
-                    </Items>
-                </RadzenSelectBar>
-            </div>
         </div>
     </Sides>
     <First><FighterCard Tag="@_one" Fighter="@Known(_one)" Stance="@OneStance" /></First>
@@ -100,6 +78,18 @@
     <SideChoice First="@_oneStance" FirstChanged="@(s => _oneStance = s)"
                 FirstName="@(_one.Length > 0 ? _one : "Fighter one")" SecondName="@(_two.Length > 0 ? _two : "Fighter two")" />
 }
+<div class="host-picker">
+    <span class="po-eyebrow">Who hosts the show</span>
+    <RadzenSelectBar Value="@_persona" ValueChanged="@OnHostChanged" TValue="HostPersonaId" Name="hostPersona" Size="ButtonSize.Small" class="host-bar" aria-label="Host persona">
+        <Items>
+            @foreach (var host in HostPersonaCatalogue.All)
+            {
+                <RadzenSelectBarItem Text="@($"{host.Emoji} {host.Name}")" Value="@host.Id" />
+            }
+        </Items>
+    </RadzenSelectBar>
+    <p class="po-muted host-tagline">@HostPersonaCatalogue.For(_persona).Tagline</p>
+</div>
         </div>;
 
     /// <summary>The microphone, checked before the bell.</summary>
@@ -129,11 +119,10 @@
 
     public void Dispose() => Viewport.Changed -= OnViewportChanged;
 
-    /// <summary>One question gives way to the next, and it sounds like it.</summary>
     private Task TurnAsync(int step)
     {
         _step = step;
-        return Services.CueAsync(Sfx.Whoosh);
+        return Task.CompletedTask;
     }
 
     private IReadOnlyList<FighterDto> _known = [];
@@ -215,6 +204,12 @@
     private void OnTwoChanged(string tag) => (_two, _touched, _serverErrors) = (tag, true, NoErrors);
 
     private void OnTopicChanged(string topic) => (_topic, _serverErrors) = (topic, NoErrors);
+
+    private void OnHostChanged(HostPersonaId host)
+    {
+        _persona = host;
+        Prefs.Host = host;
+    }
 
     private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>(StringComparer.Ordinal);
 

@@ -31,9 +31,25 @@ public sealed partial class SeedOnStartup(
             foreach (var persona in SeedProfiles.All)
             {
                 var profile = persona.ToDomain();
-                if (await repo.GetByIdAsync(profile.Id, stoppingToken) is not null)
+                var existing = await repo.GetByIdAsync(profile.Id, stoppingToken);
+                if (existing is not null)
                 {
-                    // Already known, however different it now is from the code. Somebody may have edited it.
+                    // Backfill bundled portraits added after the cast was first seeded without overwriting persona fields.
+                    if (string.IsNullOrWhiteSpace(existing.FacePic))
+                    {
+                        var backfill = environment.WebRootFileProvider.GetFileInfo(SeedProfiles.FaceAsset(existing.Initials));
+                        if (backfill.Exists)
+                        {
+                            await using var stream = backfill.CreateReadStream();
+                            var stored = await images.StoreFaceAsync(existing.Id, stream, stoppingToken);
+                            if (stored.IsSuccess)
+                            {
+                                existing.UpdateFacePic(stored.Value);
+                                await repo.UpsertAsync(existing, stoppingToken);
+                            }
+                        }
+                    }
+
                     continue;
                 }
 

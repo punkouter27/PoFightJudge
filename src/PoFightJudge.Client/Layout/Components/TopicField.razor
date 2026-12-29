@@ -52,8 +52,8 @@
         ],
         [Heat.Medium] =
         [
-            "no screens after nine", "visiting my family first this year", "hosting the in-laws at Christmas",
-            "letting the anniversary slide", "splitting every bill fifty-fifty", "telling your friend to stop staying over",
+            "putting phones away after nine", "visiting my family first this year", "hosting the in-laws at Christmas",
+            "skipping anniversary gifts this year", "splitting every bill fifty-fifty", "limiting how often friends stay over",
         ],
         [Heat.Spicy] =
         [
@@ -149,12 +149,10 @@
             _showing = reel[frame];
             _frame++;
             StateHasChanged();
-            await Services.CueAsync(Sfx.Count, (double)frame / reel.Count);
             await Task.Delay(Pause(frame, reel.Count), Clock);
         }
 
         _spinning = false;
-        await Services.CueAsync(Sfx.Cue);
         await PublishAsync(reel[^1]);
         await Spun.InvokeAsync();
     }

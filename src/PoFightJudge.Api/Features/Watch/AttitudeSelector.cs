@@ -76,8 +76,8 @@ public static class AttitudeSelector
         // Emotional speakers run hotter than analytical ones, on the same axis the UI shows; ±10 at the extremes.
         heat += (speaker.LogicVsEmotion - 50) / 5;
 
-        // Arguments escalate. Round 1 is the opener, round 3 is where it lands.
-        heat += Math.Max(0, roundNumber - 1) * 12;
+        // Arguments escalate: Round 1 opens cooler so even hot-headed personas build an arc instead of peaking immediately.
+        heat += roundNumber <= 1 ? -12 : (roundNumber - 1) * 14;
 
         // And they escalate at each other, rather than reciting a fixed arc regardless of what was just said.
         heat += (lastOpponentMood ?? string.Empty).ToLowerInvariant() switch

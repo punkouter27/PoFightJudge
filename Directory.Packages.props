@@ -13,14 +13,12 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Authentication.WebAssembly.Msal" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.16" />
     <!-- Microsoft.Extensions.Http is framework-provided on the server (NU1510) but a real dependency for the WASM client. -->
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Identity.Web" Version="4.18.0" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="2.21.0" />
     <PackageVersion Include="Carter" Version="10.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.Uris" Version="9.0.0" />
     <PackageVersion Include="Radzen.Blazor" Version="12.2.0" />
@@ -45,7 +43,6 @@
   <ItemGroup Label="Logging / telemetry">
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
-    <PackageVersion Include="Serilog.Sinks.Seq" Version="9.1.0" />
     <PackageVersion Include="Serilog.Enrichers.Environment" Version="3.0.1" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
   </ItemGroup>
@@ -55,12 +52,7 @@
     <PackageVersion Include="Concentus.Oggfile" Version="1.0.7" />
   </ItemGroup>
 
-  <ItemGroup Label="Fakes (the deterministic AI stand-ins ship in the Api)">
-    <PackageVersion Include="Bogus" Version="35.6.5" />
-  </ItemGroup>
-
   <ItemGroup Label="Build tools / analyzers">
-    <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.217" />
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.7.23" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />

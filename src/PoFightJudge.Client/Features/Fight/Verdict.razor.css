@@ -1,4 +1,3 @@
-/* Positioned, because the confetti canvas hangs in here when the ruling lands. */
 .verdict { position: relative; display: grid; gap: var(--po-space-5); }
 
 .waiting {
@@ -17,17 +16,11 @@
 
 .pair { display: grid; grid-template-columns: 1fr; gap: var(--po-space-4); }
 
-/* The answer and the two of them, side by side on a desktop; stacked on anything narrower. */
 .top { display: grid; gap: var(--po-space-4); align-items: start; }
 
 .ruling-actions { display: flex; flex-wrap: wrap; gap: var(--po-space-2); align-items: flex-start; }
 
 .fight-tab { display: grid; gap: var(--po-space-5); padding-top: var(--po-space-3); }
-
-/* The cards say who took it, so they still wait for the name: they rise a beat after the ruling, as they did when
-   they were the report's own row. */
-.top > .pair { animation: rise var(--po-dur-slow) 90ms var(--po-ease) both; }
-.verdict.staged .top > .pair { animation-delay: 2.5s; }
 
 .side-by-side { display: grid; grid-template-columns: 1fr; gap: var(--po-space-5); padding-top: var(--po-space-3); }
 
@@ -47,13 +40,10 @@
 
 .worst p { margin: 0; }
 
-/* The one table on this page. It has a claim, a verdict and a note, and the last two are short — the claim takes
-   whatever is left rather than the table taking more than the screen. */
 ::deep .claims { width: 100%; }
 
 ::deep .claims .rz-cell-data { overflow-wrap: anywhere; white-space: normal; }
 
-/* One source a line: a title can be a whole headline. */
 ::deep .claims .source { display: block; font-size: var(--po-text-sm); }
 
 ::deep .problem { margin: 0; }
@@ -81,77 +71,5 @@
 }
 
 @media (max-width: 40rem) {
-  .ruling { padding: var(--po-space-4); }
-  .summary { font-size: var(--po-text-md); }
-  .reasons { padding-left: var(--po-space-4); }
   .verdict { gap: var(--po-space-3); }
-}
-
-/* The reveal: each part of the report arrives a beat after the one above it, in reading order. Purely on first
-   paint — nothing here re-runs, and one switch turns all of it off.
-
-   Not the canvases: PoGfx and PoParticles append their own into .verdict, which made them children of this rule and
-   gave the grain and the confetti a 360 ms delay and a 12 px slide of their own, on top of whatever they were
-   already drawing. They are absolutely positioned over the report, not part of its reading order. */
-.verdict > *:not(canvas) {
-  animation: rise var(--po-dur-slow) var(--po-ease) both;
-}
-
-/* Above the winner's light, which PoGfx draws under the report: the cards block their own light, and the shafts are
-   seen breaking out around them. The grain (z 3) and the particles (z 2) still go over. ::deep, because the ruling
-   card is a component's root and carries that component's scope rather than this page's. */
-.verdict > ::deep *:not(canvas) {
-  position: relative;
-  z-index: 1;
-}
-
-.verdict > *:nth-child(2) { animation-delay: 90ms; }
-.verdict > *:nth-child(3) { animation-delay: 180ms; }
-.verdict > *:nth-child(4) { animation-delay: 270ms; }
-.verdict > *:nth-child(n+5) { animation-delay: 360ms; }
-
-@keyframes rise {
-  from { opacity: 0; transform: translateY(12px); }
-}
-
-/* Staged — a ruling that has only just come in. A drumroll first: the card is up from the start with its name held
-   back and its eyebrow beating time, the name slams down on the beat (Verdict.RevealAt), the reasons follow, and the
-   rest of the report rises after them. Skip drops the class, and every delay goes with it. */
-.verdict.staged > *:nth-child(2) { animation-delay: 2.5s; }
-.verdict.staged > *:nth-child(3) { animation-delay: 2.7s; }
-.verdict.staged > *:nth-child(4) { animation-delay: 2.9s; }
-.verdict.staged > *:nth-child(n+5) { animation-delay: 3.1s; }
-
-.verdict.staged ::deep .ruling .po-eyebrow { animation: drum 0.18s ease-in-out 10 alternate; transform-origin: left center; }
-
-.verdict.staged ::deep .ruling h2 { animation: slam 0.6s 1.8s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-
-.verdict.staged ::deep .ruling .summary,
-.verdict.staged ::deep .ruling .reasons { animation: rise var(--po-dur-slow) 2.2s var(--po-ease) both; }
-
-/* The loser's card cracks when the shards fly (Verdict.ShatterAfter after the name), not when it rises. */
-.verdict.staged ::deep .player.lost { --crack-delay: 3.3s; }
-
-/* The gavel on the beat: the whole report takes the blow. Driven by PoFx, which adds the class and takes it off. */
-.verdict.fx-slam { animation: jolt 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
-
-@keyframes jolt {
-  15% { transform: translateY(6px) scale(0.995); }
-  35% { transform: translateY(-3px); }
-  60% { transform: translateY(1px); }
-}
-
-@keyframes drum {
-  to { transform: scale(1.12); opacity: 0.6; }
-}
-
-@keyframes slam {
-  from { opacity: 0; transform: scale(2.4); letter-spacing: 0.25em; }
-  60% { opacity: 1; }
-  to { transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .verdict > *:not(canvas),
-  .top > .pair { animation: none; }
 }

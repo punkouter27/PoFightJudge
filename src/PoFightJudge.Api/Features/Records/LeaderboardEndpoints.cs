@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Carter;
 using PoFightJudge.Api.Features.Auth;
 using PoFightJudge.Api.Features.Fighters;
+using PoFightJudge.Api.Features.Profiles;
 using PoFightJudge.Shared;
 using PoFightJudge.Shared.Models;
 
@@ -25,20 +26,33 @@ public sealed class LeaderboardEndpoints : ICarterModule
         IWatchResultRepository watches,
         IFighterResultRepository fights,
         IFighterRepository fighters,
+        IProfileRepository profiles,
         CancellationToken ct)
     {
         // People: the ones this account has argued with, not everybody who has ever used the app.
         var mine = await fights.ListAllAsync(user.UserId(), ct);
         var roster = (await fighters.ListAsync(ct)).ToDictionary(f => f.Tag, f => f.DisplayName, StringComparer.OrdinalIgnoreCase);
-        var people = Rows(mine.Select(r => (r.Tag, r.Won, r.Score)), EloRatings.Compute(mine), tag => roster.GetValueOrDefault(tag, tag));
+        var people = Rows(mine.Select(r => (r.Tag, r.Won, r.Score)), EloRatings.Compute(mine), tag => roster.GetValueOrDefault(tag, tag), _ => false);
+
+        var castProfiles = (await profiles.GetAllAsync(ct))
+            .GroupBy(p => p.Initials, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var all = await watches.ListAllAsync(ct);
-        var cast = Rows(all.Select(r => (r.Initials, r.Won, r.Score)), EloRatings.Compute(all), initials => initials);
+        var cast = Rows(
+            all.Select(r => (r.Initials, r.Won, r.Score)),
+            EloRatings.Compute(all),
+            initials => castProfiles.TryGetValue(initials, out var p) && !string.IsNullOrWhiteSpace(p.Name) ? p.Name! : initials,
+            initials => castProfiles.TryGetValue(initials, out var p) && !string.IsNullOrWhiteSpace(p.FacePic));
 
         return Together(people, cast);
     }
 
-    private static List<LeaderboardRowDto> Rows(IEnumerable<(string Id, bool Won, int Score)> rows, IReadOnlyDictionary<string, int> ratings, Func<string, string> name) =>
+    private static List<LeaderboardRowDto> Rows(
+        IEnumerable<(string Id, bool Won, int Score)> rows,
+        IReadOnlyDictionary<string, int> ratings,
+        Func<string, string> name,
+        Func<string, bool> hasFace) =>
     [
         .. rows.GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase).Select(g => new LeaderboardRowDto(
             g.Key,
@@ -49,6 +63,7 @@ public sealed class LeaderboardEndpoints : ICarterModule
             Math.Round(g.Average(r => (double)r.Score), 1))
         {
             Rating = ratings.GetValueOrDefault(g.Key, EloRatings.Start),
+            HasFace = hasFace(g.Key),
         }),
     ];
 

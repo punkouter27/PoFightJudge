@@ -3,12 +3,6 @@
   gap: var(--po-space-2);
 }
 
-.seat {
-  display: flex;
-  align-items: center;
-  gap: var(--po-space-3);
-}
-
 ::deep .problem { margin: 0; }
 
 .go {
@@ -26,6 +20,12 @@
 .sheet { display: grid; gap: var(--po-space-5); }
 .step { display: grid; gap: var(--po-space-4); align-content: start; }
 .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--po-space-5); align-items: start; }
+
+.host-picker { display: grid; gap: var(--po-space-2); }
+
+.host-tagline { font-size: var(--po-text-sm); }
+
+::deep .host-bar { flex-wrap: wrap; }
 
 @media (max-width: 64rem) {
   .pair { grid-template-columns: 1fr; }

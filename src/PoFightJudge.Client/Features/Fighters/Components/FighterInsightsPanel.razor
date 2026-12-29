@@ -1,0 +1,312 @@
+@using System.Globalization
+@using PoFightJudge.Shared.Models
+
+@if (Insights is not null && HasAnything)
+{
+    <section class="insights" aria-label="Career insights and forensics">
+        @* #8 Rhetorical Archetype & Fighting Style *@
+        @if (Insights.Archetype.Axes.Count > 0)
+        {
+            <article class="po-card archetype">
+                <div class="card-head">
+                    <div class="archetype-title">
+                        <span class="archetype-icon" aria-hidden="true"><RadzenIcon Icon="@Insights.Archetype.Icon" /></span>
+                        <div>
+                            <span class="po-eyebrow">Fighting style</span>
+                            <h2 class="po-display">@Insights.Archetype.Title</h2>
+                        </div>
+                    </div>
+                    @if (Insights.Archetype.IsEarly)
+                    {
+                        <span class="po-chip po-chip--muted">Early read</span>
+                    }
+                </div>
+                <p class="po-muted tagline">@Insights.Archetype.Tagline</p>
+                <div class="axes">
+                    @foreach (var axis in Insights.Archetype.Axes)
+                    {
+                        <div class="bar-row" title="@axis.Hint">
+                            <span class="bar-label">@axis.Label</span>
+                            <div class="bar-track" aria-hidden="true">
+                                <div class="bar-fill accent" style="@($"width:{axis.Score}%")"></div>
+                            </div>
+                            <span class="bar-val">@axis.Score</span>
+                        </div>
+                    }
+                </div>
+            </article>
+        }
+
+        <div class="grid-two">
+            @* #9 Gottman Four Horsemen + Repair *@
+            <article class="po-card gottman">
+                <div class="card-head">
+                    <div>
+                        <span class="po-eyebrow">Relationship health</span>
+                        <h3 class="po-display">Four Horsemen</h3>
+                    </div>
+                    <span class="po-chip @HealthChip(Insights.Gottman.HealthScore)">Health @Insights.Gottman.HealthScore/100</span>
+                </div>
+                <p class="po-muted sub">Lower horsemen and higher repair attempts signal healthier arguments.</p>
+                <div class="bars">
+                    @foreach (var (name, score) in Horsemen)
+                    {
+                        <div class="bar-row">
+                            <span class="bar-label">@name</span>
+                            <div class="bar-track" aria-hidden="true">
+                                <div class="bar-fill @HeatClass(score)" style="@($"width:{score}%")"></div>
+                            </div>
+                            <span class="bar-val">@score</span>
+                        </div>
+                    }
+                </div>
+                <div class="footer-metric">
+                    <span class="po-muted">Repair attempts (apologies, concessions, humor)</span>
+                    <strong>@Insights.Gottman.RepairAttempts</strong>
+                </div>
+            </article>
+
+            @* #10 Listening & #12 Escalation *@
+            <article class="po-card forensics">
+                <div class="card-head">
+                    <div>
+                        <span class="po-eyebrow">Room forensics</span>
+                        <h3 class="po-display">Listening &amp; Heat</h3>
+                    </div>
+                </div>
+
+                @if (Insights.Listening.HasData)
+                {
+                    <div class="mini-block">
+                        <div class="mini-head">
+                            <span class="mini-title">Rebuttal fidelity (“Did you even listen?”)</span>
+                            <strong>@Insights.Listening.RebuttalFidelityPercent%</strong>
+                        </div>
+                        <div class="bar-track" aria-hidden="true">
+                            <div class="bar-fill @GoodClass(Insights.Listening.RebuttalFidelityPercent)" style="@($"width:{Insights.Listening.RebuttalFidelityPercent}%")"></div>
+                        </div>
+                        <p class="po-muted sub">
+                            @Insights.Listening.DirectResponses direct @(Insights.Listening.DirectResponses == 1 ? "response" : "responses")
+                            vs. @Insights.Listening.PivotCount @(Insights.Listening.PivotCount == 1 ? "pivot" : "pivots")
+                            across @Insights.Listening.EvaluatedTurns turns.
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <p class="po-muted sub">Listening fidelity appears once multi-turn debates are on record.</p>
+                }
+
+                @if (Insights.Escalation.HasData)
+                {
+                    <dl class="kpi-row">
+                        <div>
+                            <dt>Lit the match</dt>
+                            <dd>@Percent(Insights.Escalation.FirstToEscalatePercent)</dd>
+                            <dd class="po-muted tiny">@Insights.Escalation.FirstToEscalateCount of @Insights.Escalation.AnalyzedFights</dd>
+                        </div>
+                        <div>
+                            <dt>De-escalator</dt>
+                            <dd>@Percent(Insights.Escalation.DeescalatorPercent)</dd>
+                            <dd class="po-muted tiny">@Insights.Escalation.DeescalatorCount of @Insights.Escalation.AnalyzedFights</dd>
+                        </div>
+                        <div>
+                            <dt>Comeback wins</dt>
+                            <dd>@Percent(Insights.Escalation.ComebackRatePercent)</dd>
+                            <dd class="po-muted tiny">@Insights.Escalation.ComebackWins @(Insights.Escalation.ComebackWins == 1 ? "comeback" : "comebacks")</dd>
+                        </div>
+                    </dl>
+                }
+                else
+                {
+                    <p class="po-muted sub">Escalation forensics fill in after analyzed 2P fights.</p>
+                }
+            </article>
+        </div>
+
+        @* #11 Fact-Check Calibration ("Confidence vs. Truth") *@
+        @if (Insights.FactChecks.HasData)
+        {
+            <article class="po-card facts-card">
+                <div class="card-head">
+                    <div>
+                        <span class="po-eyebrow">Fact-check calibration</span>
+                        <h3 class="po-display">Confidence vs. Truth</h3>
+                    </div>
+                    <span class="po-chip @HealthChip((int)Math.Round(Insights.FactChecks.TruthAccuracyPercent))">
+                        @Percent(Insights.FactChecks.TruthAccuracyPercent) accurate
+                    </span>
+                </div>
+
+                <dl class="kpi-row">
+                    <div>
+                        <dt>Claims checked</dt>
+                        <dd>@Insights.FactChecks.TotalClaims</dd>
+                        <dd class="po-muted tiny">@Insights.FactChecks.TrueCount true · @Insights.FactChecks.FalseCount false · @Insights.FactChecks.UnverifiableCount murky</dd>
+                    </div>
+                    <div>
+                        <dt>Confidence when true</dt>
+                        <dd>@ScoreTen(Insights.FactChecks.AverageConfidenceOnTrue)</dd>
+                    </div>
+                    <div>
+                        <dt>Confidence when wrong</dt>
+                        <dd>@ScoreTen(Insights.FactChecks.AverageConfidenceOnFalse)</dd>
+                    </div>
+                    <div>
+                        <dt>Confidently wrong</dt>
+                        <dd>@Insights.FactChecks.ConfidentlyWrongIndex/100</dd>
+                    </div>
+                </dl>
+
+                @if (Insights.FactChecks.InfamousClaims.Count > 0)
+                {
+                    <div class="infamous">
+                        <span class="po-eyebrow">Hall of infamous claims</span>
+                        <ul class="claim-list">
+                            @foreach (var claim in Insights.FactChecks.InfamousClaims)
+                            {
+                                <li>
+                                    <span class="claim-quote">“@claim.Claim”</span>
+                                    <span class="po-muted tiny">
+                                        @claim.Note · @claim.Topic
+                                        @if (!string.IsNullOrWhiteSpace(claim.SourceUrl))
+                                        {
+                                            <span> · </span>
+                                            <RadzenLink Path="@claim.SourceUrl" Text="Source" Target="_blank" />
+                                        }
+                                    </span>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </article>
+        }
+
+        @* #14 Tell Detector (Winning vs. Losing Fingerprint) *@
+        @if (Insights.Tells.HasData)
+        {
+            <article class="po-card tells-card">
+                <div class="card-head">
+                    <div>
+                        <span class="po-eyebrow">Winning vs. losing fingerprint</span>
+                        <h3 class="po-display">Unconscious Tells</h3>
+                    </div>
+                    <span class="po-chip po-chip--muted">@Insights.Tells.WinsAnalyzed W vs. @Insights.Tells.LossesAnalyzed L</span>
+                </div>
+                <div class="tell-list">
+                    @foreach (var tell in Insights.Tells.Tells)
+                    {
+                        <div class="tell-item @(tell.WarningInLoss ? "warn" : "neutral")">
+                            <div class="tell-top">
+                                <strong>@tell.Metric</strong>
+                                <span class="tell-pills">
+                                    <span class="po-chip po-chip--muted">Win: @tell.InWins</span>
+                                    <span class="po-chip @(tell.WarningInLoss ? "chip-warn" : "po-chip--muted")">Loss: @tell.InLosses</span>
+                                </span>
+                            </div>
+                            <p class="po-muted sub">@tell.Summary</p>
+                        </div>
+                    }
+                </div>
+            </article>
+        }
+
+        @* #13 Topic, Stance & Host Splits *@
+        @if (Insights.Splits.HasData)
+        {
+            <article class="po-card splits-card">
+                <div class="card-head">
+                    <div>
+                        <span class="po-eyebrow">Home-court advantage</span>
+                        <h3 class="po-display">Topic, Stance &amp; Host Splits</h3>
+                    </div>
+                </div>
+                <div class="splits-grid">
+                    @if (Insights.Splits.ByTopic.Count > 0)
+                    {
+                        <div class="split-col">
+                            <span class="po-eyebrow">By topic</span>
+                            @foreach (var row in Insights.Splits.ByTopic)
+                            {
+                                <div class="split-row">
+                                    <span class="split-name">@row.Label</span>
+                                    <span class="split-meta">@row.Wins–@row.Losses@(row.Draws > 0 ? $"–{row.Draws}" : "") · @WinPct(row.WinRate) · avg @row.AverageScore.ToString("0.#", CultureInfo.CurrentCulture)</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (Insights.Splits.ByStance.Count > 0)
+                    {
+                        <div class="split-col">
+                            <span class="po-eyebrow">By stance</span>
+                            @foreach (var row in Insights.Splits.ByStance)
+                            {
+                                <div class="split-row">
+                                    <span class="split-name">@row.Label</span>
+                                    <span class="split-meta">@row.Wins–@row.Losses@(row.Draws > 0 ? $"–{row.Draws}" : "") · @WinPct(row.WinRate) · avg @row.AverageScore.ToString("0.#", CultureInfo.CurrentCulture)</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (Insights.Splits.ByHost.Count > 0)
+                    {
+                        <div class="split-col">
+                            <span class="po-eyebrow">By host / mode</span>
+                            @foreach (var row in Insights.Splits.ByHost)
+                            {
+                                <div class="split-row">
+                                    <span class="split-name">@row.Label</span>
+                                    <span class="split-meta">@row.Wins–@row.Losses@(row.Draws > 0 ? $"–{row.Draws}" : "") · @WinPct(row.WinRate) · avg @row.AverageScore.ToString("0.#", CultureInfo.CurrentCulture)</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </article>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public FighterInsightsDto? Insights { get; set; }
+
+    private bool HasAnything => Insights is not null
+        && (Insights.Archetype.Axes.Count > 0 || Insights.Splits.HasData || Insights.FactChecks.HasData || Insights.Tells.HasData);
+
+    private IEnumerable<(string Name, int Score)> Horsemen => Insights is null
+        ? []
+        : [
+            ("Criticism", Insights.Gottman.Criticism),
+            ("Contempt", Insights.Gottman.Contempt),
+            ("Defensiveness", Insights.Gottman.Defensiveness),
+            ("Stonewalling", Insights.Gottman.Stonewalling),
+        ];
+
+    private static string HeatClass(int score) => score switch
+    {
+        >= 60 => "danger",
+        >= 30 => "warning",
+        _ => "good",
+    };
+
+    private static string GoodClass(int score) => score switch
+    {
+        >= 65 => "good",
+        >= 40 => "warning",
+        _ => "danger",
+    };
+
+    private static string HealthChip(int score) => score switch
+    {
+        >= 70 => "chip-good",
+        >= 45 => "chip-warn",
+        _ => "chip-danger",
+    };
+
+    private static string Percent(double value) => string.Create(CultureInfo.CurrentCulture, $"{value:0.#}%");
+
+    private static string WinPct(double rate) => string.Create(CultureInfo.CurrentCulture, $"{Math.Round(rate * 100)}%");
+
+    private static string ScoreTen(double value) => value <= 0 ? "—" : string.Create(CultureInfo.CurrentCulture, $"{value:0.#}/10");
+}

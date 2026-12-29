@@ -51,14 +51,33 @@ public static partial class Lexicon
         ["why", "how come", "what do you mean", "are you serious", "do you really", "are you kidding",
          "how is that", "since when", "what is that supposed", "what's that supposed", "who said"];
 
-    /// <summary>
-    /// Pointing at a person, not at a problem. Second person plus an absolute is the shape of it — the raw
-    /// second-person ratio counts "you" in "you and I agreed", which is the opposite of an accusation.
-    /// </summary>
+    /// <summary>Pointing at a person, not at a problem. Second person plus an absolute is the shape of it — the raw
+    /// second-person ratio counts "you" in "you and I agreed", which is the opposite of an accusation.</summary>
     public static IReadOnlyList<string> Blame { get; } =
         ["you always", "you never", "you didn't", "you didnt", "you don't", "you dont", "you won't", "you wont",
          "you can't", "you cant", "you refuse", "your fault", "you made me", "you forgot", "you promised",
          "you said you", "you lied", "you ignored", "you keep", "you have to stop"];
+
+    /// <summary>Mockery, eye-rolling, and dismissal aimed downward — the verbal signature of Gottman's Contempt.</summary>
+    public static IReadOnlyList<string> ContemptMarkers { get; } =
+        ["oh please", "give me a break", "grow up", "unbelievable", "are you kidding", "what a joke",
+         "yeah right", "how stupid", "so pathetic", "typical you", "here we go again", "cry me a river"];
+
+    /// <summary>Counter-blame and excuse framing — the verbal signature of Gottman's Defensiveness.</summary>
+    public static IReadOnlyList<string> DefensivenessMarkers { get; } =
+        ["not my fault", "what about when you", "you're the one", "youre the one", "i only did",
+         "i had no choice", "don't blame me", "dont blame me", "why are you blaming", "that's not fair",
+         "thats not fair", "i was just trying", "you do it too", "you started it"];
+
+    /// <summary>Shutting the conversation down — the verbal signature of Gottman's Stonewalling.</summary>
+    public static IReadOnlyList<string> StonewallingMarkers { get; } =
+        ["whatever", "i'm done", "im done", "forget it", "drop it", "never mind", "nevermind",
+         "end of discussion", "don't care", "dont care", "not talking about this", "talk to the wall"];
+
+    /// <summary>De-escalating moves, concessions, and collaborative framing — Gottman's Repair Attempts.</summary>
+    public static IReadOnlyList<string> RepairMarkers { get; } =
+        ["let's", "lets", "we can", "we should", "fair point", "good point", "i hear you", "i understand",
+         "to be fair", "we both", "my mistake", "i see your point", "makes sense", "meet in the middle"];
 
     /// <summary>Reaching for the past.</summary>
     public static IReadOnlyList<string> PastMarkers { get; } =

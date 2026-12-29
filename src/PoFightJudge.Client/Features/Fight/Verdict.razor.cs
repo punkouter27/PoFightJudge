@@ -1,70 +1,38 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
+using PoFightJudge.Client.Features.Fight.Components;
+using PoFightJudge.Client.Features.Stats;
 using PoFightJudge.Client.Layout.Components;
 using PoFightJudge.Client.Services;
-using PoFightJudge.Client.Features.Stats;
 using PoFightJudge.Shared.Identifiers;
 using PoFightJudge.Shared.Models;
 
 namespace PoFightJudge.Client.Features.Fight;
 
 /// <summary>
-/// What a fight came to. The report is not ready the moment the fight ends, so the page waits for it and says what
-/// it is waiting for; when it fails, it says so and offers to read it again.
+/// What a fight came to. Polls until the analysis report is ready, then displays the ruling, forensics, highlights,
+/// claims, metrics, and coaching tips immediately with zero ceremony delay.
 /// </summary>
 public sealed partial class Verdict : ComponentBase, IDisposable
 {
-    /// <summary>The element the confetti falls into. It covers the ruling and both fighters' cards.</summary>
-    public const string RevealSelector = ".verdict";
-
-    /// <summary>How often to ask. Long enough not to hammer the API, short enough that a finished report appears.</summary>
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
-
-    /// <summary>How often to ask while the server has promised to say when something changes: a backstop, not the plan.</summary>
     internal static readonly TimeSpan ListeningInterval = TimeSpan.FromSeconds(20);
-
-    /// <summary>Give up after this long rather than spinning forever in front of somebody.</summary>
     internal static readonly TimeSpan PollLimit = TimeSpan.FromMinutes(5);
-
-    /// <summary>How long the drumroll runs before the winner is named. Verdict.razor.css lands the headline on it.</summary>
-    internal static readonly TimeSpan RevealAt = TimeSpan.FromSeconds(1.8);
-
-    /// <summary>How fresh a ruling has to be to be revealed rather than shown: one read straight after its fight.</summary>
-    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(15);
-
-    /// <summary>
-    /// Whether a ruling generated at <paramref name="generatedAt"/> is revealed — drumroll, then the name — or simply
-    /// shown. Opened from the history a day later it is a document, and a drumroll every time is a toll.
-    /// </summary>
-    public static bool Staged(DateTimeOffset generatedAt, DateTimeOffset now) => now - generatedAt <= Fresh;
-
-    /// <summary>The reveal is running: the page holds its parts back until the drumroll has landed.</summary>
-    private bool _staged;
-
-    /// <summary>Cancelled by Skip (or by leaving), which ends the reveal's waits at once.</summary>
-    private CancellationTokenSource? _skip;
 
     private readonly CancellationTokenSource _leaving = new();
     private AnalysisReportDto? _report;
-
-    /// <summary>The fight's turns, with their timings, for the timeline above the clips.</summary>
     private IReadOnlyList<TurnDto> _turns = [];
-
     private HighlightReel? _reel;
-
-    /// <summary>The match row, read once for the share control: the report says what was decided, not who owns it.</summary>
     private MatchDto? _match;
     private AnalysisStatus _status = AnalysisStatus.Queued;
     private string? _problem;
     private bool _retrying;
-    private bool _finished;
     private int _tab;
-
-    /// <summary>The line the server announces a new stage on, when it could be opened.</summary>
     private AnalysisSignal? _signal;
-
-    /// <summary>Completed by an announcement, which ends whatever wait the polling loop is in.</summary>
     private TaskCompletionSource _nudge = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _storying;
+    private string? _storyNote;
+    private string? _rematchProblem;
+    private bool _rematching;
 
     [Parameter] public string MatchIdText { get; set; } = string.Empty;
 
@@ -74,21 +42,11 @@ public sealed partial class Verdict : ComponentBase, IDisposable
 
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
-    [Inject] private SfxInterop Sound { get; set; } = default!;
-
-    [Inject] private ParticleInterop Particles { get; set; } = default!;
-
-    [Inject] private GfxInterop Gfx { get; set; } = default!;
-
-    [Inject] private FxInterop Fx { get; set; } = default!;
-
     [Inject] private SetupMemory Memory { get; set; } = default!;
 
     [Inject] private SaveInterop Save { get; set; } = default!;
 
     [Inject] private AudioInterop Audio { get; set; } = default!;
-
-    [Inject] private IJSRuntime Js { get; set; } = default!;
 
     [Inject] private IServiceProvider Services { get; set; } = default!;
 
@@ -107,23 +65,14 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         _ => "Queued.",
     };
 
-    /// <summary>Who took it, or nobody: a fight too short to rule on has a report, and no winner.</summary>
     private string? Winner => _report is not { Overall.Ruled: true }
         ? null
         : _report.Overall.Overall == Speaker.Player1 ? _report.Player1.Name : _report.Player2.Name;
 
-    /// <summary>Which side of the topic took it: fighter one's own when they won, the other side when fighter two did.</summary>
     private Stance? WinningSide => _report is not { Overall.Ruled: true } || _match?.Side1Stance is not { } first
         ? null
         : _report.Overall.Overall == Speaker.Player1 ? first : first.Opposite();
 
-    /// <summary>Who did not take it, when somebody did.</summary>
-    private string? Loser => _report is not { Overall.Ruled: true }
-        ? null
-        : _report.Overall.Overall == Speaker.Player1 ? _report.Player2.Name : _report.Player1.Name;
-
-    /// <summary>Both sides in a fixed order, so every tab lays them out the same way round.</summary>
-    /// <summary>The fact check at a glance; the word beside it says the same for anyone who cannot see the mark.</summary>
     public static string Mark(string verdict) => verdict switch
     {
         "True" => "✅",
@@ -143,15 +92,12 @@ public sealed partial class Verdict : ComponentBase, IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-
         if (!MatchId.TryParse(MatchIdText, null, out var id))
         {
             _problem = "That is not a fight.";
             return;
         }
 
-        // Alongside the report rather than before it: a share control that is not there yet must never hold up the
-        // ruling, and a match that cannot be read just means the control does not appear.
         try
         {
             _match = await Api.GetMatchAsync(id, _leaving.Token);
@@ -165,7 +111,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
             _match = null;
         }
 
-        // Told when the reading moves on, where the line can be opened. Where it cannot, the page asks on a timer.
         if (Services.GetService<LiveConnectionFactory>() is { } connections)
         {
             _signal = connections.CreateSignal();
@@ -175,35 +120,8 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         await PollAsync(id);
     }
 
-    /// <summary>Something changed: stop waiting and ask now.</summary>
     private void Nudge() => Interlocked.Exchange(ref _nudge, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
 
-    /// <summary>
-    /// Once the report is on the page, it is finished like a piece of film: a vignette that pulls the eye into the
-    /// ruling, and grain over the top. Over the page rather than behind it — grain behind the cards is a texture.
-    /// </summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_report is not null && !_finished)
-        {
-            _finished = true;
-            await Gfx.MountAsync(RevealSelector, Shaders.Grain, level: null, over: true, _leaving.Token);
-
-            // The fallacies are in a tab nobody has opened yet: each stamp lands when it is first seen.
-            await Fx.StampsAsync(".fallacy-stamp", _leaving.Token);
-
-            // A ruling that is not being revealed still has a winner, and their light is up from the start.
-            if (!_staged)
-            {
-                await LightAsync(loud: false);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Every turn of the fight with its timings, for the timeline. A list that cannot be read is a timeline that is not
-    /// drawn; the ruling does not wait on it.
-    /// </summary>
     private async Task<IReadOnlyList<TurnDto>> TurnsAsync(MatchId id)
     {
         try
@@ -216,29 +134,14 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         }
     }
 
-    /// <summary>A moment on the timeline was pressed: bring its clip into view and play it there.</summary>
     private async Task HearAsync(int index)
     {
-        try
-        {
-            await Js.InvokeVoidAsync("PoFx.reveal", $".moment[data-index='{index}']");
-        }
-        catch (JSException)
-        {
-            // Not scrolled to; it plays where it is.
-        }
-
         if (_reel is not null)
         {
             await _reel.HearAsync(index);
         }
     }
 
-    /// <summary>
-    /// The card a one-tap rematch starts from: this fight again — its two tags, its topic, its host. The record does
-    /// not keep the seats or the microphone, so they come from the last fight set up on this device: the seats only
-    /// when that was these same two (whichever box each tag was typed in), the microphone whoever it was.
-    /// </summary>
     public static FightCard RematchCard(MatchDto match, FightCard? last)
     {
         var one = match.Side1.Id;
@@ -263,21 +166,37 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// The ruling as a story-sized picture. The slip on it is the loser's when they made one — the picture is for the
-    /// one who took it to post — and otherwise anybody's.
-    /// </summary>
-    public static StoryCard Story(AnalysisReportDto report, bool rehearsal)
+    public static StoryCard Story(AnalysisReportDto report, bool rehearsal, Stance? side1Stance = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         var ruled = report.Overall.Ruled;
         var oneWon = report.Overall.Overall == Speaker.Player1;
         var winner = !ruled ? null : oneWon ? report.Player1.Name : report.Player2.Name;
+        var winnerReport = !ruled ? report.Player1 : oneWon ? report.Player1 : report.Player2;
         var loser = !ruled ? null : oneWon ? report.Player2 : report.Player1;
         var slip = (loser?.Assessment.Fallacies ?? [])
             .Concat(report.Player1.Assessment.Fallacies)
             .Concat(report.Player2.Assessment.Fallacies)
             .FirstOrDefault();
+
+        var p1Score = ArgumentScore(report.Player1.Assessment);
+        var p2Score = ArgumentScore(report.Player2.Assessment);
+        var bestQuote = CleanQuote(winnerReport.Assessment.BestMomentQuote)
+            ?? CleanQuote(report.Player1.Assessment.BestMomentQuote)
+            ?? CleanQuote(report.Player2.Assessment.BestMomentQuote);
+        var bestSpeaker = CleanQuote(winnerReport.Assessment.BestMomentQuote) is not null
+            ? winnerReport.Name
+            : CleanQuote(report.Player1.Assessment.BestMomentQuote) is not null
+                ? report.Player1.Name
+                : bestQuote is not null ? report.Player2.Name : null;
+
+        IReadOnlyList<PosterStatDto> tape =
+        [
+            new("Logic", report.Player1.Assessment.Logic * 10, report.Player2.Assessment.Logic * 10),
+            new("Persuasion", report.Player1.Assessment.Persuasiveness * 10, report.Player2.Assessment.Persuasiveness * 10),
+            new("Evidence", report.Player1.Assessment.EvidenceUse * 10, report.Player2.Assessment.EvidenceUse * 10),
+            new("Listening", report.Player1.Assessment.Listening * 10, report.Player2.Assessment.Listening * 10),
+        ];
 
         return new StoryCard(
             RulingCard.Headline(winner),
@@ -291,18 +210,28 @@ public sealed partial class Verdict : ComponentBase, IDisposable
             slip?.Quote,
             rehearsal,
             report.GeneratedAt.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture),
-            SaveInterop.FileName(report.Topic, "ruling", "png"));
+            SaveInterop.FileName(report.Topic, "ruling", "png"))
+        {
+            OneScore = ruled ? p1Score : null,
+            TwoScore = ruled ? p2Score : null,
+            OneStance = side1Stance?.ToString().ToUpperInvariant(),
+            TwoStance = side1Stance?.Opposite().ToString().ToUpperInvariant(),
+            BestQuote = bestQuote,
+            BestQuoteSpeaker = bestSpeaker,
+            Stats = ruled ? tape : null,
+        };
     }
 
-    private bool _storying;
+    private static int ArgumentScore(PlayerAssessmentDto a) =>
+        Math.Clamp((a.Logic + a.Clarity + a.Persuasiveness + a.EvidenceUse + a.RebuttalQuality) * 2, 0, 100);
 
-    /// <summary>What happened to the story picture, when it is worth saying.</summary>
-    private string? _storyNote;
+    private static string? CleanQuote(string? quote) =>
+        string.IsNullOrWhiteSpace(quote) || string.Equals(quote.Trim(), "N/A", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : quote.Trim();
 
-    /// <summary>Reads the recap aloud, from the top if it is already going. Leaving the page stops it.</summary>
     private async Task CallAsync()
     {
-        // No voice in this browser: the words are still on the button's tooltip, so say so where the story note goes.
         var spoken = await Audio.SayAsync(_report!.Overall.Recap!);
         _storyNote = spoken ? null : "This browser has no voice to read the call with.";
     }
@@ -318,9 +247,9 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         _storyNote = null;
         try
         {
-            _storyNote = await Save.StoryAsync(Story(_report, _match?.IsFake ?? false), _leaving.Token) switch
+            _storyNote = await Save.StoryAsync(Story(_report, _match?.IsFake ?? false, _match?.Side1Stance), _leaving.Token) switch
             {
-                "saved" => "Saved. It is a 1080 by 1920 picture, ready for a story.",
+                "saved" => "Saved 1080×1920 Fight-Night Poster PNG.",
                 "failed" => "This browser would not draw the picture.",
                 _ => null,
             };
@@ -331,15 +260,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         }
     }
 
-    /// <summary>Why a rematch could not be started, under the buttons rather than in place of the ruling.</summary>
-    private string? _rematchProblem;
-
-    private bool _rematching;
-
-    /// <summary>
-    /// The same two, the same topic, the same host — started now, and straight into it. The click is the gesture the
-    /// live page's audio needs, so it is armed here on the way.
-    /// </summary>
     private async Task RematchAsync()
     {
         if (_match is null || _rematching)
@@ -351,7 +271,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         _rematchProblem = null;
         try
         {
-            await Sound.ArmAsync(_leaving.Token);
             var card = RematchCard(_match, await Memory.LastFightAsync());
             var started = await Api.StartFightAsync(
                 new CreateFightRequest(card.Persona, card.One, card.Two, card.Topic.Length > 0 ? card.Topic : null, card.OneRole, card.TwoRole, card.OneStance),
@@ -369,7 +288,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         }
     }
 
-    /// <summary>Keeps the page's own copy of the match true after the share is made or taken back.</summary>
     private void OnShareChanged(string? token)
     {
         if (_match is not null)
@@ -378,7 +296,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
         }
     }
 
-    /// <summary>Asks until there is something to show, or until it is clear nothing is coming.</summary>
     private async Task PollAsync(MatchId id)
     {
         var started = Clock.GetUtcNow();
@@ -394,9 +311,7 @@ public sealed partial class Verdict : ComponentBase, IDisposable
                     _turns = await TurnsAsync(id);
                     _report = answer.Report;
                     _problem = null;
-                    _staged = Staged(_report.GeneratedAt, Clock.GetUtcNow());
                     StateHasChanged();
-                    await CelebrateAsync();
                     return;
                 }
 
@@ -415,7 +330,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
             }
             catch (HttpRequestException)
             {
-                // A dropped request is not a failed analysis; the next ask will find out either way.
             }
 
             if (Clock.GetUtcNow() - started > PollLimit)
@@ -428,7 +342,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
             StateHasChanged();
             try
             {
-                // With the line up the timer is only a backstop, so it is a slow one; a nudge ends the wait at once.
                 var wait = Task.Delay(_signal is { IsListening: true } ? ListeningInterval : PollInterval, Clock, _leaving.Token);
                 await Task.WhenAny(wait, Volatile.Read(ref _nudge).Task);
                 _leaving.Token.ThrowIfCancellationRequested();
@@ -438,134 +351,6 @@ public sealed partial class Verdict : ComponentBase, IDisposable
                 return;
             }
         }
-    }
-
-    /// <summary>
-    /// The moment the report lands. Somebody has been watching a spinner for a minute: the ruling arriving is the
-    /// one thing on this page worth announcing, and the confetti falls on the card of whoever took it.
-    /// </summary>
-    private async Task CelebrateAsync()
-    {
-        if (_report is null)
-        {
-            return;
-        }
-
-        // A fresh ruling gets its drumroll, and the name lands on the beat — or at once, for somebody who skipped.
-        _skip = CancellationTokenSource.CreateLinkedTokenSource(_leaving.Token);
-        if (_staged)
-        {
-            await Sound.PlayAsync(Sfx.Drumroll, ct: _leaving.Token);
-            if (!await HoldAsync(RevealAt))
-            {
-                return;
-            }
-
-            await GavelAsync();
-        }
-
-        // Nobody won a fight that was too short to rule on, and there is nothing to celebrate about that.
-        if (Winner is { } won)
-        {
-            await Sound.PlayAsync(Sfx.Fanfare, ct: _leaving.Token);
-
-            // After the render that put the cards on the page, or there is nothing to measure the burst against.
-            await Task.Yield();
-            await Particles.BurstAsync(RevealSelector, ParticleInterop.Confetti, $".player[data-tag='{won}']", _leaving.Token);
-        }
-
-        // The loser's card has risen by now, and it breaks: the crack in its CSS, the shards thrown off it here.
-        // And the winner's light breaks out behind theirs in the same moment, with the room on its feet.
-        if (_staged && await HoldAsync(ShatterAfter))
-        {
-            if (Loser is { } lost)
-            {
-                await Sound.PlayAsync(Sfx.Shatter, ct: _leaving.Token);
-                await Particles.BurstAsync(RevealSelector, ParticleInterop.Shatter, $".player[data-tag='{lost}']", _leaving.Token);
-            }
-
-            await LightAsync(loud: true);
-        }
-
-        // Once the rest has risen there is nothing left to skip: the button goes and the page is a page again.
-        if (_staged && await HoldAsync(Settle))
-        {
-            _staged = false;
-            StateHasChanged();
-        }
-    }
-
-    /// <summary>Waits <paramref name="span"/>, or less if Skip is pressed. False when the page is being left.</summary>
-    private async Task<bool> HoldAsync(TimeSpan span)
-    {
-        try
-        {
-            await Task.Delay(span, Clock, _skip!.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            // Skipped, or leaving; which one is answered below.
-        }
-
-        return !_leaving.IsCancellationRequested;
-    }
-
-    /// <summary>From the name landing to the loser's card breaking, once it has risen (Verdict.razor.css cracks it then).</summary>
-    private static readonly TimeSpan ShatterAfter = TimeSpan.FromSeconds(1.5);
-
-    /// <summary>From the card breaking to the last part of the report having risen.</summary>
-    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(0.6);
-
-    /// <summary>
-    /// Where the winner's light is drawn: the report again, under everything this time. A second selector for the
-    /// same element, because PoGfx keeps one canvas per selector and the grain already has the first.
-    /// </summary>
-    private const string RaysSelector = "div.verdict";
-
-    /// <summary>
-    /// The winner's light, breaking out from behind their card and tinted toward their colour. Loud is the night itself:
-    /// the crowd on its feet and streamers coming down. Nothing at all for a fight nobody won.
-    /// </summary>
-    private async Task LightAsync(bool loud)
-    {
-        if (_report is null || Winner is not { } won)
-        {
-            return;
-        }
-
-        if (await Gfx.MountAsync(RaysSelector, Shaders.Rays, ct: _leaving.Token))
-        {
-            await Gfx.FocusAsync(RaysSelector, $".player[data-tag='{won}']", _leaving.Token);
-            await Gfx.SetAsync(RaysSelector, "side", _report.Overall.Overall == Speaker.Player1 ? -1 : 1, _leaving.Token);
-        }
-
-        if (loud)
-        {
-            await Sound.PlayAsync(Sfx.Crowd, ct: _leaving.Token);
-            await Particles.BurstAsync(RevealSelector, ParticleInterop.Streamers, ct: _leaving.Token);
-        }
-    }
-
-    /// <summary>The PoFx class the report jolts with on the beat (Verdict.razor.css).</summary>
-    private const string SlamEffect = "slam";
-
-    /// <summary>
-    /// The beat: the gavel comes down in a courtroom, a ring goes out through the grain from the winner's name, and the
-    /// whole report takes the blow.
-    /// </summary>
-    private async Task GavelAsync()
-    {
-        await Sound.PlayAsync(Sfx.Slam, ct: _leaving.Token);
-        await Gfx.FocusAsync(RevealSelector, ".ruling h2", _leaving.Token);
-        await Gfx.ShockAsync(RevealSelector, _leaving.Token);
-        await Fx.BurstAsync(SlamEffect, RevealSelector, _leaving.Token);
-    }
-
-    /// <summary>Straight to the ruling: every part shows now, and the drumroll's wait ends.</summary>
-    private void Skip()
-    {
-        _staged = false;
-        _skip?.Cancel();
     }
 
     private async Task RetryAsync()
@@ -597,18 +382,7 @@ public sealed partial class Verdict : ComponentBase, IDisposable
 
     public void Dispose()
     {
-        // Cancelled, not disposed: the celebration may still be between awaits, and it reads _leaving.Token and
-        // _skip.Token when it wakes (a disposed source throws ObjectDisposedException there instead of answering
-        // "leaving"). Neither source has a timer, so there is nothing to release; cancelling _leaving cancels _skip.
         _leaving.Cancel();
-
-        // This page disposes synchronously, so the canvases are let go rather than awaited. Neither call can fail
-        // in a way anybody could act on.
-        Gfx.Release(RevealSelector);
-        Gfx.Release(RaysSelector);
-        Particles.Release(RevealSelector);
-
-        // Fire and forget, for the same reason: closing a socket on the way out has nothing to report.
         _ = _signal?.DisposeAsync().AsTask();
         _ = Audio.HushAsync().AsTask();
     }

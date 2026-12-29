@@ -57,12 +57,20 @@ public sealed class AnalysisEndpoints : ICarterModule
                 : Results.Ok(new AnalysisResponse(AnalysisStatus.Failed, "Nothing was recorded for this fight.", null));
         }
 
+        if (record.Status == AnalysisStatus.Ready)
+        {
+            var report = JsonSerializer.Deserialize<AnalysisReportDto>(record.ReportJson!, GeminiJudgeClient.JsonOptions);
+            if (report is not null && report.Forensics is null)
+            {
+                var turns = await matches.GetTurnsAsync(id, ct);
+                report = report with { Forensics = FightForensics.Compute(report, turns) };
+            }
+
+            return Results.Ok(new AnalysisResponse(record.Status, null, report));
+        }
+
         return record.Status switch
         {
-            AnalysisStatus.Ready => Results.Ok(new AnalysisResponse(
-                record.Status,
-                null,
-                JsonSerializer.Deserialize<AnalysisReportDto>(record.ReportJson!, GeminiJudgeClient.JsonOptions))),
             AnalysisStatus.Failed => Results.Ok(new AnalysisResponse(record.Status, record.Error, null)),
             _ => Results.Accepted(ApiRoutes.Fights.Analysis(id), new AnalysisResponse(record.Status, null, null)),
         };

@@ -20,7 +20,13 @@ public static class AccountMenu
             ?? user.FindFirst(ClaimTypes.Email)?.Value
             ?? "Guest";
 
-        return new Identity(true, name, EmailOf(user) ?? name);
+        var email = EmailOf(user);
+        if (email is null && name.StartsWith("GUEST-", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Identity(true, "Guest", "Guest");
+        }
+
+        return new Identity(true, name, email ?? name);
     }
 
     /// <summary>The sign-in address on <paramref name="user"/>: an email claim, Entra's preferred_username, or a name that is one.</summary>

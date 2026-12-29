@@ -4,6 +4,7 @@ using Bunit.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using NSubstitute;
+using PoFightJudge.Client.Features.Fighters.Components;
 using PoFightJudge.Client.Layout.Components;
 using PoFightJudge.Client.Features.Auth;
 using PoFightJudge.Client.Features.Diagnostics;
@@ -45,10 +46,6 @@ public class HistoryPageTests : BunitContext
         Services.AddSingleton(_api);
         // Under bunit JS is loose, so the viewport reports the wide layout — the one that declares every column.
         Services.AddScoped<Viewport>();
-        // T113: the aurora mounts through the real GfxInterop. Under bunit's loose JSInterop the call throws
-        // JSException, which MountAsync swallows and answers false — the same shape the real interop gives on
-        // a no-WebGL2 browser, and no substitute required.
-        Services.AddScoped<GfxInterop>();
         JSInterop.Mode = JSRuntimeMode.Loose;
         _api.GetMatchPageAsync(Arg.Any<MatchQuery>(), Arg.Any<CancellationToken>()).Returns(_ => Page(Both()));
     }
@@ -160,10 +157,7 @@ public class StandingsTests : BunitContext, IAsyncLifetime
         Services.AddScoped<SetupMemory>();
         Services.AddSingleton(_api);
         Services.AddSingleton(TimeProvider.System);
-        // A cast card previews the persona's voice, so the page needs the interop even though nothing here clicks it.
         Services.AddScoped<AudioInterop>();
-        Services.AddScoped<SfxInterop>();
-        // Under bunit JS is loose, so the viewport reports the wide layout — the one that declares every column.
         Services.AddScoped<Viewport>();
         JSInterop.Mode = JSRuntimeMode.Loose;
         _api.GetLeaderboardAsync(Arg.Any<CancellationToken>())

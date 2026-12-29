@@ -1,0 +1,59 @@
+.fight-forensics { display: grid; gap: var(--po-space-3); }
+
+.spark-card, .side-card { min-width: 0; display: grid; gap: var(--po-space-2); }
+
+.spark-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--po-space-2); flex-wrap: wrap; }
+
+.spark-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--po-space-3); margin: 0; }
+
+.spark-facts dt { font-size: var(--po-text-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--po-muted); }
+
+.spark-facts dd { margin: 0; font-size: var(--po-text-sm); }
+
+.spark-quote {
+  margin: var(--po-space-2) 0 0;
+  padding: var(--po-space-2) var(--po-space-3);
+  border-inline-start: 3px solid var(--po-warning);
+  background: var(--po-surface-2);
+  border-radius: var(--po-radius-sm);
+}
+
+.pair-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--po-space-3); }
+
+.bars { display: grid; gap: var(--po-space-2); }
+
+.bar-row { display: grid; grid-template-columns: minmax(6.5rem, 8rem) 1fr 2.25rem; align-items: center; gap: var(--po-space-2); }
+
+.bar-label { font-size: var(--po-text-sm); font-weight: 500; }
+
+.bar-track { height: 0.5rem; border-radius: var(--po-radius-pill); background: var(--po-surface-2); overflow: hidden; }
+
+.bar-fill { height: 100%; border-radius: var(--po-radius-pill); }
+
+.bar-fill.good { background: var(--po-success); }
+
+.bar-fill.warning { background: var(--po-warning); }
+
+.bar-fill.danger { background: var(--po-danger); }
+
+.bar-val { font-size: var(--po-text-xs); font-weight: 600; text-align: end; color: var(--po-muted); }
+
+.metric-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--po-space-2);
+  font-size: var(--po-text-sm);
+  padding-top: var(--po-space-2);
+  border-top: 1px solid var(--po-rule);
+}
+
+.listen-box { display: grid; gap: var(--po-space-1); }
+
+.sub { font-size: var(--po-text-xs); }
+
+.chip-good { background: var(--po-success-soft); color: var(--po-fg); }
+
+.chip-warn { background: var(--po-warning-soft); color: var(--po-fg); }
+
+.chip-danger { background: var(--po-danger-soft); color: var(--po-fg); }

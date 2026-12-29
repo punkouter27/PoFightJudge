@@ -31,7 +31,7 @@
         {
             <div class="replay">
                 <RulingCard Side1="@_match.Side1.DisplayName" Side2="@_match.Side2.DisplayName"
-                            Winner="@(_match.IsDraw ? null : _match.Winner)" Summary="@_match.Verdict"
+                            Winner="@WinnerName" Summary="@_match.Verdict"
                             WinningSide="@Sides.OfWinner(_match.Winner, _match.Side1.Id, _match.Side2.Id, _match.Side1Stance)">
                     <Header>
                         @if (_match.IsFake)
@@ -40,7 +40,16 @@
                         }
                     </Header>
                     <ChildContent>
-                        <ShareLink Match="@_match.Id" Token="@_match.ShareToken" TokenChanged="@OnShareChanged" />
+                        <div class="replay-actions">
+                            <ShareLink Match="@_match.Id" Token="@_match.ShareToken" TokenChanged="@OnShareChanged" />
+                            <RadzenButton Text="@(_postering ? "Drawing poster…" : "Fight poster")" Icon="photo_camera"
+                                          ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                                          Disabled="@_postering" Click="@PosterAsync" />
+                        </div>
+                        @if (_posterNote is not null)
+                        {
+                            <p class="po-muted" role="status">@_posterNote</p>
+                        }
                     </ChildContent>
                 </RulingCard>
 
@@ -53,12 +62,18 @@
                 {
                     <RadzenTimeline Orientation="Orientation.Vertical" LinePosition="LinePosition.Left" class="transcript" aria-label="What was said">
                         <Items>
-                            @foreach (var turn in _turns)
+                            @for (var i = 0; i < _turns.Count; i++)
                             {
+                                var turn = _turns[i];
+                                var isSlapReaction = i > 0 && _turns[i - 1].Speaker == turn.Speaker;
                                 <RadzenTimelineItem PointStyle="@(turn.Speaker == Speaker.Player1 ? PointStyle.Info : PointStyle.Danger)">
                                     <ChildContent>
                                         <TranscriptLine First="@(turn.Speaker == Speaker.Player1)" Speaker="@turn.Speaker.ToString()"
                                                         Name="@NameOf(turn.Speaker)" Mood="@turn.Mood" Text="@turn.Text">
+                                            @if (isSlapReaction)
+                                            {
+                                                <span class="po-chip po-chip--accent">👋 Slapped</span>
+                                            }
                                             @if (turn.AudioBlobName is not null)
                                             {
                                                 <RadzenButton Icon="@(_speaking == turn.Index ? "graphic_eq" : "volume_up")"

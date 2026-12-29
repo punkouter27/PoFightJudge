@@ -1,13 +1,30 @@
 .replay {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--po-space-5);
+}
+
+.replay-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--po-space-2);
+  flex-wrap: wrap;
 }
 
 ::deep .transcript {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Same as the live page: the timeline's own column sizing leaves the content half the page, and the argument wants the width. */
+::deep .transcript .rz-timeline-item,
+::deep .transcript .rz-timeline-item-content,
+::deep .transcript .rz-timeline-content-end {
+  min-width: 0;
+  max-width: 100%;
+}
+
 ::deep .transcript .rz-timeline-item-content {
   flex: 1 1 auto;
 }

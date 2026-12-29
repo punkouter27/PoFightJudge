@@ -1,0 +1,13 @@
+.picker {
+  display: grid;
+  gap: var(--po-space-1);
+  align-content: start;
+}
+
+.picker-label {
+  padding-inline-start: 2px;
+}
+
+::deep .choice {
+  width: 100%;
+}

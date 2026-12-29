@@ -11,6 +11,22 @@
 
 .channels ::deep article.channel:nth-child(n+4) { grid-column: span 3; }
 
+.home-links {
+  display: flex;
+  justify-content: center;
+  gap: var(--po-space-5);
+  flex-wrap: wrap;
+  padding-top: var(--po-space-2);
+}
+
+::deep .home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--po-space-1);
+  font-size: var(--po-text-sm);
+  font-weight: 500;
+}
+
 @media (max-width: 40rem) {
   .channels {
     grid-template-columns: minmax(0, 1fr);

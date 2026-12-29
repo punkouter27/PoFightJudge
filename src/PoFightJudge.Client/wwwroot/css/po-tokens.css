@@ -183,13 +183,13 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
 .po-header__settings:hover { border-color: var(--po-accent); color: var(--po-accent); }
 .po-header__settings svg { width: 20px; height: 20px; }
 
-/* ── Shell: build stamp, vYYMMDD, fixed lower-right on every page ── */
-.po-footer { display: contents; }
+/* ── Shell: build stamp, vYYMMDD, anchored in flow at the bottom-right so it never floats over tall pages ── */
+.po-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 max(var(--po-space-3), env(safe-area-inset-right, 0px)) calc(var(--po-space-2) + var(--po-stamp-lift, 0px) + env(safe-area-inset-bottom, 0px));
+}
 .po-version {
-  position: fixed;
-  right: max(var(--po-space-3), env(safe-area-inset-right, 0px));
-  bottom: max(var(--po-space-3), env(safe-area-inset-bottom, 0px));
-  z-index: var(--po-z-stamp);
   padding: 2px 8px;
   border-radius: var(--po-radius-pill);
   background: var(--po-surface);
@@ -200,16 +200,6 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
   line-height: 1.6;
   pointer-events: none;
   opacity: 0.9;
-}
-/* On a phone a corner badge fixed over the page sits on whatever scrolls under it, so there the stamp is the last
-   thing in the shell's column instead: still bottom-right, never on top of content. Apps with a bottom nav on phones
-   keep it above the nav by setting --po-stamp-lift. */
-@media (max-width: 768px) {
-  .po-version {
-    position: static;
-    align-self: flex-end;
-    margin: 0 max(var(--po-space-3), env(safe-area-inset-right, 0px)) calc(var(--po-space-2) + var(--po-stamp-lift, 0px) + env(safe-area-inset-bottom, 0px));
-  }
 }
 
 /* ── Shell: /diag status cards ── */

@@ -89,6 +89,7 @@ public static class RoundPromptBuilder
               • "line": heated dialogue for the named speaker ONLY.
                  - HARD LIMIT: {{MaxLineWords}} WORDS. Count them. A real person interrupts; nobody
                    delivers a paragraph mid-argument. Short and cutting beats long and thorough.
+                 - Plain text only — NEVER use markdown formatting like *italics* or **bold**.
                  - End the line with a short stage cue in parentheses — (snaps), (coldly), (seething).
               • "mood": exactly one of: {{string.Join(", ", WatchRules.Moods)}} — the register of the line.
             """;
@@ -111,6 +112,7 @@ public static class RoundPromptBuilder
         var heckle = Interjections.Find(interjection)
             ?? (wasSlapped ? Interjections.Find(Interjections.SlapKey) : null);
 
+        var stanceReminder = StanceReminder(topic, speakingHusband);
         var user = $$"""
             PARTICIPANTS:
             {{participants}}
@@ -121,11 +123,32 @@ public static class RoundPromptBuilder
             CURRENT STATE:
               YOU ARE SPEAKING AS: the {{(speakingHusband ? "husband" : "wife")}}, {{Name(self)}}.
               Your opponent is the {{other.Role.ToString().ToLowerInvariant()}}, {{Name(other)}}.
-              Attitude injected this turn: {{attitude}}
+              {{stanceReminder}}Attitude injected this turn: {{attitude}}
               {{heckle?.PromptDirective ?? string.Empty}}
             """;
 
         return new GeminiPrompt(system, user);
+    }
+
+    private static string StanceReminder(string? topic, bool speakingHusband)
+    {
+        if (string.IsNullOrWhiteSpace(topic))
+        {
+            return string.Empty;
+        }
+
+        var role = speakingHusband ? "husband" : "wife";
+        if (topic.Contains($"{role} is FOR it", StringComparison.OrdinalIgnoreCase))
+        {
+            return "YOUR STANCE: You are strictly FOR the topic — defend and support it, NEVER argue against it.\n  ";
+        }
+
+        if (topic.Contains($"{role} is AGAINST it", StringComparison.OrdinalIgnoreCase))
+        {
+            return "YOUR STANCE: You are strictly AGAINST the topic — oppose it directly, NEVER argue in favour of it.\n  ";
+        }
+
+        return string.Empty;
     }
 
     /// <summary>

@@ -4,12 +4,6 @@
 <PageTitle>The ruling · PoFightJudge</PageTitle>
 
 <PageShell Width="PageShell.ShellWidth.Standard" Eyebrow="After the fight" Title="@Title" Lead="@Lead">
-    <Actions>
-        @if (_staged)
-        {
-            <RadzenButton Text="Skip" Icon="skip_next" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="@Skip" />
-        }
-    </Actions>
     <ChildContent>
         @if (_problem is not null)
         {
@@ -31,7 +25,7 @@
         }
         else
         {
-            <div class="verdict @(_staged ? "staged" : null)">
+            <div class="verdict">
                 @* The first screen is the answer: who took it and why on the left, the two of them in numbers on the
                    right. The timeline and the highlights are the first tab below, not 600 px between the two. *@
                 <div class="top">
@@ -188,6 +182,13 @@
                                         </div>
                                     }
                                 </div>
+                            </RadzenTabsItem>
+                        }
+
+                        @if (_report.Forensics is not null)
+                        {
+                            <RadzenTabsItem Text="Forensics">
+                                <FightForensicsPanel Forensics="@_report.Forensics" Player1Name="@_report.Player1.Name" Player2Name="@_report.Player2.Name" />
                             </RadzenTabsItem>
                         }
 

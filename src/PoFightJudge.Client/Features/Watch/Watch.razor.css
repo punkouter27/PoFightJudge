@@ -10,6 +10,19 @@
   align-content: start;
 }
 
+.you-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--po-space-2);
+  flex-wrap: wrap;
+}
+
+.you-head > div {
+  display: grid;
+  gap: 2px;
+}
+
 .you .seat {
   font-size: var(--po-text-xl);
   color: var(--po-accent-text);

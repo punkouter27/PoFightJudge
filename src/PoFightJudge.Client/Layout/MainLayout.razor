@@ -37,17 +37,6 @@
 </div>
 
 @code {
-    [Inject] private SfxInterop Sound { get; set; } = default!;
-
-    /// <summary>
-    /// Sound is switched on at full volume here, once, for every page. (The theme follows the device; App starts
-    /// ThemeInterop.)
-    /// </summary>
-    protected override async Task OnInitializedAsync()
-    {
-        await Sound.InitializeAsync();
-    }
-
     private ErrorBoundary? _boundary;
 
     /// <summary>

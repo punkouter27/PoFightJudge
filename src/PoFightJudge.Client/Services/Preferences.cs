@@ -4,20 +4,25 @@ using PoFightJudge.Shared.Models;
 namespace PoFightJudge.Client.Services;
 
 /// <summary>
-/// How the app plays, fixed: stage effects and the detailed analysis on, a medium spin, the Referee hosting, and
-/// spoken turns transcribed by the server (no 41 MB model in the browser). These used to be Settings switches; they
-/// are no longer choices, so nothing is read from or written to storage. <c>js/theme.js</c>'s
-/// <c>PoMotion.still()</c> holds the same effects default for the drawn effects.
+/// Runtime user preferences with sensible defaults: stage effects and detailed analysis on, medium topic heat,
+/// Referee hosting by default, server transcription (no 41 MB model download), and safe 1P mic review before send.
 /// </summary>
 public sealed class Preferences
 {
-    public bool Effects { get; } = true;
+    public bool Effects { get; set; } = true;
 
-    public TopicField.Heat Heat { get; } = TopicField.Heat.Medium;
+    public TopicField.Heat Heat { get; set; } = TopicField.Heat.Medium;
 
-    public HostPersonaId Host { get; } = HostPersonaId.Referee;
+    public HostPersonaId Host { get; set; } = HostPersonaId.Referee;
 
-    public bool OnDeviceAsr { get; }
+    public bool Detailed { get; set; } = true;
 
-    public bool Detailed { get; } = true;
+    /// <summary>Mutes spoken TTS playback during WATCH play and replays.</summary>
+    public bool Muted { get; set; }
+
+    /// <summary>When false (default), 1P voice transcription fills the reply box for review instead of auto-sending.</summary>
+    public bool HandsFreeAutoSend { get; set; }
+
+    /// <summary>When true (default), 1P turns open the microphone automatically; can be switched off in Settings.</summary>
+    public bool AutoListen { get; set; } = true;
 }

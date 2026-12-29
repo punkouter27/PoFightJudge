@@ -6,6 +6,8 @@
 
 <PageShell Width="PageShell.ShellWidth.Wide" Eyebrow="Channel 1" Title="@Headline" Lead="@Lead">
     <Actions>
+        <RadzenButton Text="@(Prefs.Muted ? "Unmute" : "Mute")" Icon="@(Prefs.Muted ? "volume_off" : "volume_up")"
+                      ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Click="@ToggleMuteAsync" />
         <RadzenButton Text="Leave" Icon="close" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Click="@Leave" />
     </Actions>
     <ChildContent>
@@ -43,7 +45,7 @@
                 @* Only the line that was just said. The whole argument used to pile up here and push the turn box and
                    the ruling off the bottom of the screen; the page is one screen now, and everything that was said
                    is in the replay afterwards. The count says how far in the argument is. *@
-                <section class="transcript" aria-label="What was just said" aria-live="polite" data-lines="@_revealedRounds" hidden="@(_verdict is not null)">
+                <section class="transcript @(IsWifeLast ? "wife-turn" : null)" aria-label="What was just said" aria-live="polite" data-lines="@_revealedRounds" hidden="@(_verdict is not null)">
                     @* Gone once the judge rules: the last line is said, and the ruling takes the floor on its own. *@
                     @if (_verdict is null && _revealedRounds > 0 && _rounds[_revealedRounds - 1] is var round)
                     {
@@ -74,9 +76,11 @@
                         <div class="ways">
                             @if (_recording)
                             {
-                                @* The microphone opened with the turn and closes itself on a pause. The meter is
-                                   the whole interface: there is nothing to press while it listens. *@
+                                @* The microphone opened with the turn and closes itself on a pause; Stop & type lets
+                                   anybody switch to the keyboard immediately without waiting or accidentally sending. *@
                                 <LevelMeter Listening="true" Caption="Listening — just talk" />
+                                <RadzenButton Text="Stop &amp; type" Icon="keyboard" ButtonStyle="ButtonStyle.Base"
+                                              Variant="Variant.Outlined" Size="ButtonSize.Small" Click="@CancelAndTypeAsync" />
                             }
                             else if (_transcribing)
                             {
@@ -154,12 +158,39 @@
                                 <strong class="po-display"><CountUp Value="@_verdict.WifeScore" Audible="false" /></strong>
                             </div>
                         </div>
+                        <div class="verdict-tools">
+                            <ShareLink Match="@_verdict.MatchId" Token="@_shareToken" TokenChanged="@(t => _shareToken = t)" />
+                            <RadzenButton Text="@(_postering ? "Drawing poster…" : "Fight poster")" Icon="photo_camera"
+                                          ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                                          Disabled="@_postering" Click="@PosterAsync" />
+                            @if (_rounds.Count > 0)
+                            {
+                                <RadzenButton Text="@(_showTranscript ? "Hide transcript" : "Show transcript")" Icon="notes"
+                                              ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                                              Click="@(() => _showTranscript = !_showTranscript)" />
+                            }
+                        </div>
+                        @if (_showTranscript && _rounds.Count > 0)
+                        {
+                            <div class="full-transcript">
+                                @foreach (var (r, idx) in _rounds.Select((r, i) => (r, i)))
+                                {
+                                    <TranscriptLine First="@WatchTurns.IsHusband(r.Speaker)" Speaker="@r.Speaker"
+                                                    Name="@NameOf(r.Speaker)" Mood="@r.Mood" Text="@r.Text">
+                                        @if (idx > 0 && string.Equals(_rounds[idx - 1].Speaker, r.Speaker, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span class="po-chip po-chip--accent">👋 Slapped</span>
+                                        }
+                                    </TranscriptLine>
+                                }
+                            </div>
+                        }
                         <div class="after">
                             <RadzenButton Text="Argue again" Icon="replay" ButtonStyle="ButtonStyle.Primary" Click="@RematchAsync" />
                             <RadzenButton Text="New matchup" Icon="groups" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Click="@Leave" />
                             @* Not on the nav bar: the end of a match is where the history and the standings are reached from. *@
-                            <RadzenLink Path="history" Text="History" Icon="history" />
-                            <RadzenLink Path="fighters" Text="Leaderboard" Icon="emoji_events" />
+                            <RadzenLink Path="history" Text="History" Icon="history" class="nav-link" />
+                            <RadzenLink Path="fighters" Text="Leaderboard" Icon="emoji_events" class="nav-link" />
                         </div>
                     </RulingCard>
                 }

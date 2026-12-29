@@ -1,5 +1,4 @@
 @implements IDisposable
-@inject SfxInterop Sound
 @inject TimeProvider Clock
 
 @* A number that arrives rather than appearing. A scoreboard that counts up is read as a result being announced;
@@ -10,9 +9,6 @@
 @code {
     /// <summary>How many steps the climb takes. Twenty-four over three-quarters of a second reads as counting.</summary>
     private const int Steps = 24;
-
-    /// <summary>Every third step is heard. Eight blips announce a number; twenty-four rattle.</summary>
-    private const int BlipEvery = 3;
 
     private readonly CancellationTokenSource _leaving = new();
 
@@ -70,11 +66,6 @@
             var progress = step / (double)Steps;
             var eased = 1 - Math.Pow(1 - progress, 3);
             _counting = step == Steps ? null : Value * eased;
-
-            if (Audible && step % BlipEvery == 0 && step < Steps)
-            {
-                await Sound.PlayAsync(Sfx.Count, eased, _leaving.Token);
-            }
 
             StateHasChanged();
         }

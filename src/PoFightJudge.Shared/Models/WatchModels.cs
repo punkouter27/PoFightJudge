@@ -176,13 +176,18 @@ public static partial class WatchTurns
             return string.Empty;
         }
 
-        var shown = StageCue().Replace(line, string.Empty).Trim();
+        var shown = StageCue().Replace(line, string.Empty);
+        shown = MarkdownEmphasis().Replace(shown, "$1").Trim();
         return shown.Length == 0 ? line.Trim() : shown;
     }
 
     /// <summary>A short parenthesised aside, and the space in front of it.</summary>
     [GeneratedRegex(@"\s*\([^()]{1,40}\)", RegexOptions.None, matchTimeoutMilliseconds: 100)]
     private static partial Regex StageCue();
+
+    /// <summary>Inline markdown italics/bold (*word*, **word**) occasionally emitted by LLMs.</summary>
+    [GeneratedRegex(@"\*{1,2}([^*\n]+?)\*{1,2}", RegexOptions.None, matchTimeoutMilliseconds: 100)]
+    private static partial Regex MarkdownEmphasis();
 
     public static bool IsHusband(string? speaker) => string.Equals(speaker, Husband, StringComparison.OrdinalIgnoreCase);
 

@@ -98,12 +98,6 @@ public sealed class HealthEndpoints : ICarterModule
             checks.Add(NotConfigured("app-insights", "Not used here; logs stay on this machine.", env));
         }
 
-        if (!report.Entries.ContainsKey("fish-audio"))
-        {
-            var (group, label, purpose) = Describe("fish-audio");
-            checks.Add(new DiagCheckDto("fish-audio", group, label, Off, purpose, "Optional cloned voices; not configured.", 0, null));
-        }
-
         var worst = checks.Any(c => c.Status == Unhealthy) ? Unhealthy
             : checks.Any(c => c.Status == Degraded) ? Degraded
             : Healthy;
@@ -124,13 +118,10 @@ public sealed class HealthEndpoints : ICarterModule
     {
         "storage" => ("data", "Table and Blob storage", "Saves profiles, matches, recordings and faces."),
         "configuration" => ("service", "Required settings", "Checks the keys the app needs to run are present."),
-        "gemini-reachable" => ("service", "Google Gemini", "The AI service used when Azure OpenAI is not set up."),
         "azure-openai" => ("service", "Azure OpenAI", "Writes the arguments, voices the fighters and judges the fights."),
-        "fish-audio" => ("service", "Fish Audio", "Optional cloned-voice synthesis for personas with a reference id."),
-        "key-vault" => ("service", "Key Vault", "Keeps the app's secrets (API keys) out of the code."),
+        "key-vault" => ("service", "Key Vault", "Keeps the app's secrets out of the code."),
         "sign-in" => ("service", "Microsoft sign-in", "Lets people sign in with a Microsoft account."),
         "app-insights" => ("service", "Application Insights", "Collects errors and usage so problems can be found."),
-        "seq" => ("service", "Seq log sink", "Receives local structured development logs."),
         _ => ("service", name, "A dependency the app checks on."),
     };
 
@@ -157,16 +148,13 @@ public sealed class HealthEndpoints : ICarterModule
             return new DiagCheckDto("ai-provider", "service", "AI provider", Off, Purpose, "Stand-in AI: canned answers, nothing is sent out.", 0, null);
         }
 
-        var (probe, name) = string.IsNullOrWhiteSpace(config[ConfigKeys.Ai.AzureOpenAiEndpoint])
-            ? ("gemini-reachable", "Google Gemini")
-            : ("azure-openai", "Azure OpenAI");
-        if (!report.Entries.TryGetValue(probe, out var entry))
+        if (!report.Entries.TryGetValue("azure-openai", out var entry))
         {
-            return new DiagCheckDto("ai-provider", "service", "AI provider", Unhealthy, Purpose, $"{name}: not checked.", 0, "Its address is not set up.");
+            return new DiagCheckDto("ai-provider", "service", "AI provider", Unhealthy, Purpose, "Azure OpenAI: not checked.", 0, "Its address is not set up.");
         }
 
-        return new DiagCheckDto("ai-provider", "service", "AI provider", entry.Status.ToString(), Purpose, $"{name}: {Plain(entry.Status)}",
-            Math.Round(entry.Duration.TotalMilliseconds, 1), entry.Status == HealthStatus.Healthy ? null : Problem(probe, entry));
+        return new DiagCheckDto("ai-provider", "service", "AI provider", entry.Status.ToString(), Purpose, $"Azure OpenAI: {Plain(entry.Status)}",
+            Math.Round(entry.Duration.TotalMilliseconds, 1), entry.Status == HealthStatus.Healthy ? null : Problem("azure-openai", entry));
     }
 
     /// <summary>

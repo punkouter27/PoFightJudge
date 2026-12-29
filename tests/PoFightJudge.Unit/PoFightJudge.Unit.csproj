@@ -6,6 +6,11 @@
     <ProjectReference Include="../PoFightJudge.TestSupport/PoFightJudge.TestSupport.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="PoFightJudge.Client.Features.Fight.Components" />
+    <Using Include="PoFightJudge.Client.Features.Watch.Components" />
+    <Using Include="PoFightJudge.Client.Features.Fighters.Components" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="bunit" />
     <PackageReference Include="Xunit.SkippableFact" />

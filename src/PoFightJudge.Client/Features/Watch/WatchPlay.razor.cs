@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using PoFightJudge.Client.Features.Watch.Components;
 using PoFightJudge.Client.Layout.Components;
 using PoFightJudge.Client.Services;
 using PoFightJudge.Shared.Identifiers;
@@ -22,58 +23,29 @@ public sealed partial class WatchPlay : IAsyncDisposable
     /// </summary>
     internal static readonly TimeSpan MinimumBeat = TimeSpan.FromSeconds(1.2);
 
-    /// <summary>The element the aura and the slap are drawn on. One selector, used to mount it and to take it down.</summary>
+    /// <summary>The element the stage is drawn on.</summary>
     public const string StageSelector = ".stage";
 
     private readonly List<WatchRoundDto> _rounds = [];
     private int _revealedRounds;
-
-    /// <summary>
-    /// Each round's spoken audio, by index, kept for the verdict. It is deliberately not held on the rounds
-    /// themselves: every generate-round request carries the whole history, and clips on those would upload the
-    /// entire match again per line. Only the verdict — sent once, at the end — needs them, and archiving them there
-    /// is what a replay plays back.
-    /// </summary>
     private readonly Dictionary<int, TtsAudioDto> _clips = [];
     private readonly CancellationTokenSource _leaving = new();
-
     private IReadOnlyList<ProfileDto> _cast = [];
     private CancellationTokenSource? _beat;
-
-    /// <summary>
-    /// When the line now being spoken finishes. The browser is asked the same question, but this is the answer the
-    /// app already has — and if the two disagree the longer one wins, because cutting a speaker off mid-sentence
-    /// is far worse than a moment of quiet after they finish.
-    /// </summary>
     private DateTimeOffset? _lineEndsAt;
     private Stage _stage = Stage.Arguing;
     private string? _speaking;
     private string? _pendingInterjection;
     private bool _slapUsed;
     private bool _isFake;
-
-    /// <summary>How many rounds have been rung in. The bell is the husband opening one, and it rings once each.</summary>
-    private int _bellsRung;
-
-    /// <summary>Whether the browser took the stage effects. It answers no on a phone that cannot, and under reduced motion.</summary>
-    private bool _drawn;
-
-    /// <summary>Who the aura is currently pointed at, so it is only re-aimed when the speaker actually changes.</summary>
-    private string? _aimedAt;
     private string _line = string.Empty;
     private string? _error;
-
-    /// <summary>
-    /// When a throttled call may be tried again. The AI routes are limited per user, and a Try again that fires
-    /// straight back into the same 429 reads as a broken button — so the button waits, visibly, and says how long.
-    /// </summary>
     private DateTimeOffset? _retryAt;
-
-    /// <summary>Held so the loop that counts it down is observed rather than dropped on the floor.</summary>
     private Task? _countdown;
-
-    /// <summary>The ruling, once there is one.</summary>
     private VerdictResponse? _verdict;
+    private string? _shareToken;
+    private bool _showTranscript;
+    private bool _postering;
 
     private enum Stage
     {
@@ -91,17 +63,7 @@ public sealed partial class WatchPlay : IAsyncDisposable
 
     [Inject] private AudioInterop Audio { get; set; } = default!;
 
-    [Inject] private FxInterop Fx { get; set; } = default!;
-
-    [Inject] private SfxInterop Sound { get; set; } = default!;
-
-    [Inject] private GfxInterop Gfx { get; set; } = default!;
-
-    [Inject] private ParticleInterop Particles { get; set; } = default!;
-
     [Inject] private MicInterop Mic { get; set; } = default!;
-
-    [Inject] private AsrInterop Asr { get; set; } = default!;
 
     [Inject] private Preferences Prefs { get; set; } = default!;
 
@@ -110,6 +72,81 @@ public sealed partial class WatchPlay : IAsyncDisposable
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+
+    private bool IsWifeLast => _stage == Stage.Arguing && _revealedRounds > 0 && !WatchTurns.IsHusband(_rounds[_revealedRounds - 1].Speaker);
+
+    private async Task ToggleMuteAsync()
+    {
+        Prefs.Muted = !Prefs.Muted;
+        if (Prefs.Muted)
+        {
+            await Audio.StopAsync(_leaving.Token);
+        }
+    }
+
+    private async Task PosterAsync()
+    {
+        if (_verdict is null || _postering || Simulation.Husband is null || Simulation.Wife is null)
+        {
+            return;
+        }
+
+        _postering = true;
+        try
+        {
+            var match = new MatchDto(
+                _verdict.MatchId,
+                string.Empty,
+                MatchMode.Watch,
+                Clock.GetUtcNow(),
+                Clock.GetUtcNow(),
+                Simulation.Topic,
+                Simulation.Husband,
+                Simulation.Wife,
+                SessionPhase.Done,
+                SessionStatus.Ready,
+                _verdict.Winner,
+                _verdict.Verdict,
+                _isFake)
+            { Side1Stance = Simulation.HusbandStance };
+
+            var turns = _rounds.Select((r, i) => new TurnDto(
+                _verdict.MatchId,
+                i,
+                WatchTurns.IsHusband(r.Speaker) ? Speaker.Player1 : Speaker.Player2,
+                TurnKind.Round,
+                r.Text)
+            { Mood = r.Mood }).ToList();
+
+            var card = StoryCard.FromWatch(match, turns) with
+            {
+                OneScore = _verdict.HusbandScore,
+                TwoScore = _verdict.WifeScore,
+            };
+
+            if (Services.GetService(typeof(SaveInterop)) is SaveInterop save)
+            {
+                var outcome = await save.StoryAsync(card, _leaving.Token);
+                if (Services.GetService(typeof(Radzen.NotificationService)) is Radzen.NotificationService notify)
+                {
+                    if (outcome is "saved" or "shared")
+                    {
+                        notify.Notify(Radzen.NotificationSeverity.Success, "Fight poster ready", "1080×1920 Fight-Night Poster PNG saved.");
+                    }
+                    else if (outcome == "failed")
+                    {
+                        notify.Notify(Radzen.NotificationSeverity.Warning, "Poster not saved", "This browser could not draw the poster.");
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _postering = false;
+        }
+    }
 
     private LeaveGuard? _guard;
 
@@ -140,42 +177,8 @@ public sealed partial class WatchPlay : IAsyncDisposable
         }
 
         await RememberMatchupAsync();
-
-        // The click that started this match is the gesture the audio context needs; taking it now means the first
-        // bell rings on time rather than being swallowed by the autoplay policy.
-        await Sound.ArmAsync(_leaving.Token);
-
-        // A person in a seat will speak, so the browser's transcriber starts loading now rather than on their turn.
-        if (Prefs.OnDeviceAsr && CanRecord && (Simulation.Husband?.IsHuman == true || Simulation.Wife?.IsHuman == true))
-        {
-            await Asr.WarmAsync(_leaving.Token);
-        }
-
         await LoadCastAsync();
         await RunAsync();
-    }
-
-    /// <summary>
-    /// Mounts the stage effects once, then keeps the aura pointed at whoever is speaking. The aim is measured in
-    /// the browser from the card itself, so it follows the layout rather than assuming one: the two corners are
-    /// side by side on a laptop and stacked on a phone.
-    /// </summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _drawn = await Gfx.MountAsync(StageSelector, Shaders.Stage, GfxInterop.WatchLevel, ct: _leaving.Token);
-        }
-
-        if (!_drawn || string.Equals(_aimedAt, _speaking, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _aimedAt = _speaking;
-        var side = _speaking is null ? 0 : WatchTurns.IsHusband(_speaking) ? -1 : 1;
-        await Gfx.SetAsync(StageSelector, "side", side, _leaving.Token);
-        await Gfx.FocusAsync(StageSelector, _speaking is null ? null : ".corner.speaking", _leaving.Token);
     }
 
     /// <summary>
@@ -222,19 +225,12 @@ public sealed partial class WatchPlay : IAsyncDisposable
                 }
 
                 var speaker = WatchTurns.NextSpeaker(_rounds.Count, _slapUsed);
-                await RingRoundAsync(speaker, ct);
                 if (SideOf(speaker).IsHuman)
                 {
                     _stage = Stage.WaitingForPerson;
                     _speaking = null;
                     StateHasChanged();
 
-                    // Their turn, announced: somebody watching the transcript rather than the stage has no other
-                    // way of knowing the argument has stopped and is waiting for them.
-                    await Sound.PlayAsync(Sfx.Cue, ct: ct);
-
-                    // Their turn opens the microphone: pressing a button before you may speak is a step nobody
-                    // asked for, and the meter is what says it is working.
                     await BeginListeningAsync();
                     return;
                 }
@@ -251,28 +247,6 @@ public sealed partial class WatchPlay : IAsyncDisposable
         {
             // The page is being left; the argument goes no further.
         }
-    }
-
-    /// <summary>
-    /// Rings a round in. A round is the husband opening one, so it is his turn that carries the bell — and it is
-    /// counted rather than derived, because a slap inserts a line without advancing anything.
-    /// </summary>
-    private async Task RingRoundAsync(string speaker, CancellationToken ct)
-    {
-        if (!WatchTurns.IsHusband(speaker))
-        {
-            return;
-        }
-
-        var round = _rounds.Count(r => WatchTurns.IsHusband(r.Speaker)) + 1;
-        if (round <= _bellsRung || round > WatchTurns.RoundsPerSide)
-        {
-            return;
-        }
-
-        _bellsRung = round;
-        await Fx.BurstAsync(FxInterop.Round, ct);
-        await Sound.PlayAsync(Sfx.RoundBell, ct: ct);
     }
 
     /// <summary>Asks for one line, shows it, and speaks it. False when it could not be generated.</summary>
@@ -383,7 +357,9 @@ public sealed partial class WatchPlay : IAsyncDisposable
                 }
 
                 clauses.Add(clause);
-                var spoken = await Audio.EnqueueAsync(clause, AudioInterop.PanFor(WatchTurns.IsHusband(round.Speaker)), ct);
+                var spoken = Prefs.Muted
+                    ? TimeSpan.Zero
+                    : await Audio.EnqueueAsync(clause, AudioInterop.PanFor(WatchTurns.IsHusband(round.Speaker)), ct);
                 var now = Clock.GetUtcNow();
                 endsAt = (endsAt > now ? endsAt : now) + spoken;
 
@@ -458,9 +434,7 @@ public sealed partial class WatchPlay : IAsyncDisposable
         _slapUsed = true;
         _pendingInterjection = heckle.Key;
         DropPrefetch();
-        await Fx.BurstAsync(heckle.Key, _leaving.Token);
 
-        // A phone in the hand feels it land. Nowhere else has a motor, and saying so is not worth an exception.
         try
         {
             await JS.InvokeVoidAsync("navigator.vibrate", _leaving.Token, 70);
@@ -469,13 +443,6 @@ public sealed partial class WatchPlay : IAsyncDisposable
         {
         }
 
-        // The crack lands over the top of the line it interrupts, on the side of whoever was saying it, and the ring
-        // goes out from the middle of the stage — one gesture in three places, which is the only reason it reads as
-        // a hit rather than a glitch.
-        var struck = _speaking is null ? AudioInterop.Centre : AudioInterop.PanFor(WatchTurns.IsHusband(_speaking));
-        await Sound.PlayOverAtAsync(Sfx.Slap, 0.6, struck, _leaving.Token);
-        await Gfx.ShockAsync(StageSelector, _leaving.Token);
-        await Particles.BurstAsync(StageSelector, ParticleInterop.Sparks, ".corner.speaking", _leaving.Token);
         await Audio.StopAsync(_leaving.Token);
         if (_beat is { } interrupted)
         {
@@ -518,23 +485,13 @@ public sealed partial class WatchPlay : IAsyncDisposable
         _speaking = null;
         StateHasChanged();
 
-        // Three rings: that is the end of the argument, whatever the judge goes on to make of it.
-        await Sound.PlayAsync(Sfx.BellThree, ct: ct);
-
         try
         {
             var topic = Simulation.Topic.Length == 0 ? null : Simulation.Topic;
             _verdict = await Api.VerdictAsync(new VerdictRequest(Simulation.Husband!, Simulation.Wife!, WithClips(), topic, HusbandStance: Simulation.HusbandStance), ct);
             _stage = Stage.Done;
             _error = null;
-            await Sound.PlayOverAsync(Sfx.GavelThree, 0.9, ct);
-
-            // After the render that puts the ruling on the page: the confetti falls on the card of whoever took it,
-            // and there is nothing to measure that against until it is there.
             StateHasChanged();
-            await Task.Yield();
-            await Particles.BurstAsync(StageSelector, ParticleInterop.Confetti, WinnerCorner, ct);
-            await LightAsync(ct);
             await ReadRulingAsync(_verdict, ct);
         }
         catch (ApiException ex)
@@ -566,40 +523,16 @@ public sealed partial class WatchPlay : IAsyncDisposable
         {
             await foreach (var chunk in Api.StreamRoundAudioAsync(new RoundAudioRequest(null, said), ct))
             {
-                await Audio.EnqueueAsync(chunk.Audio, AudioInterop.Centre, ct);
+                if (!Prefs.Muted)
+                {
+                    await Audio.EnqueueAsync(chunk.Audio, AudioInterop.Centre, ct);
+                }
             }
         }
         catch (Exception ex) when (ex is ApiException or HttpRequestException)
         {
             // The ruling is printed; the voice is a bonus.
         }
-    }
-
-    /// <summary>
-    /// The whole play area, under everything on it: the stage is nearly all opaque cards, so light under it alone
-    /// would only show in the gaps. The streamers come down across all of it too.
-    /// </summary>
-    private const string RaysSelector = "div.play";
-
-    /// <summary>
-    /// The winner's light breaking out from behind their corner, the crowd on its feet and streamers coming down. A
-    /// draw gets none of it. Nobody is recording by now: the microphone closed with the last turn (T65).
-    /// </summary>
-    private async Task LightAsync(CancellationToken ct)
-    {
-        if (WinnerCorner is not { } corner)
-        {
-            return;
-        }
-
-        if (await Gfx.MountAsync(RaysSelector, Shaders.Rays, ct: ct))
-        {
-            await Gfx.FocusAsync(RaysSelector, corner, ct);
-            await Gfx.SetAsync(RaysSelector, "side", corner.Contains("first", StringComparison.Ordinal) ? -1 : 1, ct);
-        }
-
-        await Sound.PlayAsync(Sfx.Crowd, ct: ct);
-        await Particles.BurstAsync(RaysSelector, ParticleInterop.Streamers, ct: ct);
     }
 
     private async Task RetryAsync()
@@ -613,17 +546,16 @@ public sealed partial class WatchPlay : IAsyncDisposable
     private async Task RematchAsync()
     {
         await Audio.StopAsync(_leaving.Token);
-        await Gfx.UnmountAsync(RaysSelector, _leaving.Token);
-        await Particles.ClearAsync(RaysSelector, _leaving.Token);
         _rounds.Clear();
         _revealedRounds = 0;
         _clips.Clear();
         _verdict = null;
+        _shareToken = null;
+        _showTranscript = false;
         _error = null;
         _slapUsed = false;
         _pendingInterjection = null;
         _isFake = false;
-        _bellsRung = 0;
         _stage = Stage.Arguing;
         DropPrefetch();
         await RunAsync();
@@ -732,17 +664,6 @@ public sealed partial class WatchPlay : IAsyncDisposable
         StateHasChanged();
     }
 
-    /// <summary>
-    /// Which corner the confetti falls on and the light breaks out behind. A draw gets the middle of the stage rather
-    /// than an arbitrary side. Of-type rather than last-child: PoGfx appends its canvases to the stage, so its last
-    /// child is a canvas and "the last corner" by position matched nothing.
-    /// </summary>
-    private string? WinnerCorner =>
-        _verdict is null || _verdict.Winner.Length == 0 ? null
-        : string.Equals(Simulation.Husband?.Id, _verdict.Winner, StringComparison.OrdinalIgnoreCase)
-            ? ".corner:first-of-type"
-            : ".corner:last-of-type";
-
     private MatchSide SideOf(string speaker) =>
         WatchTurns.IsHusband(speaker) ? Simulation.Husband! : Simulation.Wife!;
 
@@ -765,23 +686,10 @@ public sealed partial class WatchPlay : IAsyncDisposable
     {
         await _leaving.CancelAsync();
         DropPrefetch();
-
-        // The microphone goes first: a recording light left on after the page is gone is not something to explain.
         await Mic.CancelAsync(CancellationToken.None);
-        await Particles.ClearAsync(StageSelector, CancellationToken.None);
-
-        // Then the canvas, before anything that might take its time: it holds a GL context and a frame loop, and
-        // both of those outlive a page that only half finished tidying itself up.
-        await Gfx.UnmountAsync(StageSelector, CancellationToken.None);
-        await Gfx.UnmountAsync(RaysSelector, CancellationToken.None);
-        await Particles.ClearAsync(RaysSelector, CancellationToken.None);
-
-        // The beat owns its own lifetime through a using in BeatAsync; disposing it again here is free and is what
-        // proves the field cannot outlive the page.
         _beat?.Dispose();
         _beat = null;
         _countdown = null;
-
         StopLevelWatch();
         _leaving.Dispose();
         await Audio.StopAsync(CancellationToken.None);

@@ -1,0 +1,152 @@
+@using PoFightJudge.Client.Features.Stats
+@using PoFightJudge.Shared.Models
+
+@if (Forensics is not null)
+{
+    <div class="fight-forensics">
+        @* #12 Escalation Forensics ("Who Lit the Match?") *@
+        <section class="po-card spark-card" aria-label="Escalation forensics">
+            <div class="spark-head">
+                <div>
+                    <span class="po-eyebrow">Escalation forensics</span>
+                    <h3 class="po-display">Who Lit the Match?</h3>
+                </div>
+                @if (Forensics.Escalation.WasComeback)
+                {
+                    <span class="po-chip chip-good">Comeback victory</span>
+                }
+            </div>
+
+            <dl class="spark-facts">
+                <div>
+                    <dt>First to escalate</dt>
+                    <dd>
+                        @if (Forensics.Escalation.FirstEscalator is { } first)
+                        {
+                            <strong>@NameOf(first)</strong>
+                            @if (Forensics.Escalation.SparkAtSeconds is { } at)
+                            {
+                                <span class="po-muted"> at @StatFormat.Seconds(at)</span>
+                            }
+                        }
+                        else
+                        {
+                            <span>Stayed cool throughout</span>
+                        }
+                    </dd>
+                </div>
+                <div>
+                    <dt>Peak heat</dt>
+                    <dd>@(Forensics.Escalation.PeakHeatSeconds is { } peak ? StatFormat.Seconds(peak) : "—")</dd>
+                </div>
+                <div>
+                    <dt>De-escalator</dt>
+                    <dd>@(Forensics.Escalation.Deescalator is { } cool ? NameOf(cool) : "Even")</dd>
+                </div>
+            </dl>
+
+            @if (!string.IsNullOrWhiteSpace(Forensics.Escalation.SparkQuote))
+            {
+                <blockquote class="spark-quote">
+                    <p>“@Forensics.Escalation.SparkQuote”</p>
+                    <footer class="po-muted">Turning point</footer>
+                </blockquote>
+            }
+        </section>
+
+        @* #9 Gottman & #10 Listening side-by-side *@
+        <div class="pair-grid">
+            @foreach (var side in Pairs)
+            {
+                <section class="po-card side-card">
+                    <div class="spark-head">
+                        <h3>@side.Name</h3>
+                        <span class="po-chip @HealthChip(side.Gottman.HealthScore)">Health @side.Gottman.HealthScore/100</span>
+                    </div>
+
+                    <span class="po-eyebrow">Four Horsemen (lower is healthier)</span>
+                    <div class="bars">
+                        @foreach (var (label, score) in HorsemenOf(side.Gottman))
+                        {
+                            <div class="bar-row">
+                                <span class="bar-label">@label</span>
+                                <div class="bar-track" aria-hidden="true">
+                                    <div class="bar-fill @HeatClass(score)" style="@($"width:{score}%")"></div>
+                                </div>
+                                <span class="bar-val">@score</span>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="metric-strip">
+                        <span>Repair attempts</span>
+                        <strong>@side.Gottman.RepairAttempts</strong>
+                    </div>
+
+                    @if (side.Listening.HasData)
+                    {
+                        <div class="listen-box">
+                            <div class="metric-strip">
+                                <span>Rebuttal fidelity (“Did you even listen?”)</span>
+                                <strong>@side.Listening.RebuttalFidelityPercent%</strong>
+                            </div>
+                            <div class="bar-track" aria-hidden="true">
+                                <div class="bar-fill @GoodClass(side.Listening.RebuttalFidelityPercent)" style="@($"width:{side.Listening.RebuttalFidelityPercent}%")"></div>
+                            </div>
+                            <p class="po-muted sub">
+                                @side.Listening.DirectResponses direct @(side.Listening.DirectResponses == 1 ? "reply" : "replies")
+                                · @side.Listening.PivotCount @(side.Listening.PivotCount == 1 ? "pivot" : "pivots")
+                            </p>
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public FightForensicsDto? Forensics { get; set; }
+
+    [Parameter, EditorRequired] public string Player1Name { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Player2Name { get; set; } = string.Empty;
+
+    private IEnumerable<(string Name, GottmanScoreDto Gottman, ListeningScoreDto Listening)> Pairs => Forensics is null
+        ? []
+        : [
+            (Player1Name, Forensics.Player1Gottman, Forensics.Player1Listening),
+            (Player2Name, Forensics.Player2Gottman, Forensics.Player2Listening),
+        ];
+
+    private string NameOf(Speaker s) => s == Speaker.Player1 ? Player1Name : Player2Name;
+
+    private static IEnumerable<(string Label, int Score)> HorsemenOf(GottmanScoreDto g) =>
+    [
+        ("Criticism", g.Criticism),
+        ("Contempt", g.Contempt),
+        ("Defensiveness", g.Defensiveness),
+        ("Stonewalling", g.Stonewalling),
+    ];
+
+    private static string HeatClass(int score) => score switch
+    {
+        >= 60 => "danger",
+        >= 30 => "warning",
+        _ => "good",
+    };
+
+    private static string GoodClass(int score) => score switch
+    {
+        >= 65 => "good",
+        >= 40 => "warning",
+        _ => "danger",
+    };
+
+    private static string HealthChip(int score) => score switch
+    {
+        >= 70 => "chip-good",
+        >= 45 => "chip-warn",
+        _ => "chip-danger",
+    };
+}

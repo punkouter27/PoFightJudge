@@ -51,10 +51,29 @@ public sealed partial class WatchPlay
     /// <summary>Recording is offered only when the server has a transcriber to finish the turn.</summary>
     private bool CanRecord => Features.Flags.HumanInWatch;
 
-    /// <summary>Opens the microphone for a turn that has just begun. A failure here leaves the box to type in.</summary>
+    /// <summary>Opens the microphone for a turn that has just begun. Waits for AI audio to finish so TTS never bleeds in.</summary>
     private async Task BeginListeningAsync()
     {
-        if (!CanRecord || _recording || _transcribing)
+        if (!CanRecord || !Prefs.AutoListen || _recording || _transcribing)
+        {
+            return;
+        }
+
+        // Wait for any opponent speech to finish plus a short acoustic settle so room echo never triggers a turn.
+        try
+        {
+            var pending = await Audio.PendingAsync(_leaving.Token);
+            if (pending > TimeSpan.Zero)
+            {
+                await Task.Delay(pending + TimeSpan.FromMilliseconds(350), Clock, _leaving.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (_stage != Stage.WaitingForPerson || _recording || _transcribing)
         {
             return;
         }
@@ -65,6 +84,13 @@ public sealed partial class WatchPlay
             StartLevelWatch();
         }
 
+        StateHasChanged();
+    }
+
+    /// <summary>Aborts live mic listening immediately and reveals the text box so the player is never trapped.</summary>
+    private async Task CancelAndTypeAsync()
+    {
+        await StopListeningAsync();
         StateHasChanged();
     }
 
@@ -172,14 +198,9 @@ public sealed partial class WatchPlay
                 return;
             }
 
-            // The browser's own Whisper first, when it is switched on and loaded; the server whenever it is not.
-            var said = Prefs.OnDeviceAsr ? await Asr.TranscribeAsync(_leaving.Token) : null;
-            if (said is null)
-            {
-                var heard = await Api.TranscribeAsync(new TranscribeRequest(clip.Wav), _leaving.Token);
-                _isFake |= heard.IsFake;
-                said = heard.Text.Trim();
-            }
+            var heard = await Api.TranscribeAsync(new TranscribeRequest(clip.Wav), _leaving.Token);
+            _isFake |= heard.IsFake;
+            var said = heard.Text.Trim();
 
             if (!WorthSending(said))
             {
@@ -206,10 +227,9 @@ public sealed partial class WatchPlay
             StateHasChanged();
         }
 
-        // Written down, so it goes. Reading it back before it counted was the last step standing between speaking
-        // and being answered; every failure above returns instead, and those are the only times anything is asked
-        // of the person whose turn it is.
-        if (written)
+        // By default, transcribed speech fills the box so the player can verify it wasn't ambient noise before sending.
+        // Players who want pure hands-free auto-submit can turn on HandsFreeAutoSend in Settings.
+        if (written && Prefs.HandsFreeAutoSend)
         {
             await SayAsync();
         }
@@ -220,7 +240,18 @@ public sealed partial class WatchPlay
     {
         _line = string.Empty;
         _heardNothing = false;
-        await BeginListeningAsync();
+        if (!CanRecord || _recording || _transcribing)
+        {
+            return;
+        }
+
+        await StartRecordingAsync();
+        if (_recording)
+        {
+            StartLevelWatch();
+        }
+
+        StateHasChanged();
     }
 
     /// <summary>What the browser's recogniser heard. It arrives a phrase at a time, so it is appended, not replaced.</summary>

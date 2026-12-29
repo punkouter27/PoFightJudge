@@ -29,7 +29,6 @@ public class FightSetupTests : BunitContext, IAsyncLifetime
         Services.AddScoped<Preferences>();
         Services.AddScoped<Viewport>();
         Services.AddSingleton(TimeProvider.System);
-        Services.AddScoped<SfxInterop>();
         Services.AddScoped<MicInterop>();
         Services.AddSingleton(_api);
         JSInterop.Mode = JSRuntimeMode.Loose;

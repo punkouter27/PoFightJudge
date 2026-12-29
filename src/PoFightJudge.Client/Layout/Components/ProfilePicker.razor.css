@@ -1,8 +1,0 @@
-.picker {
-  display: grid;
-  gap: var(--po-space-3);
-}
-
-::deep .choice {
-  width: 100%;
-}

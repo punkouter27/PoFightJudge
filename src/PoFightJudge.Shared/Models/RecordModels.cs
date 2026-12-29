@@ -290,7 +290,17 @@ public sealed record CareerWordsDto(
     public bool IsEmpty => Words == 0;
 }
 
-public sealed record FighterProfileDto(FighterDto Fighter, FighterStatsDto Stats, StyleProfileDto Style, IReadOnlyList<FighterResultDto> Results, CareerWordsDto Words);
+public sealed record FighterProfileDto(FighterDto Fighter, FighterStatsDto Stats, StyleProfileDto Style, IReadOnlyList<FighterResultDto> Results, CareerWordsDto Words)
+{
+    /// <summary>Deep career analytics computed on read: archetype, Gottman health, listening, fact-checks, escalation, splits, and tells.</summary>
+    public FighterInsightsDto? Insights { get; init; }
+
+    /// <summary>True when this profile represents an authored cast persona rather than a human fighter tag.</summary>
+    public bool IsCast { get; init; }
+
+    /// <summary>True when a portrait is stored under <c>GET /api/profiles/{tag}/face</c>.</summary>
+    public bool HasFace { get; init; }
+}
 
 /// <summary>One row of the leaderboard: a person, or a member of the cast.</summary>
 public sealed record LeaderboardRowDto(string Id, string DisplayName, int Matches, int Wins, double WinRate, double AverageScore)
@@ -300,6 +310,9 @@ public sealed record LeaderboardRowDto(string Id, string DisplayName, int Matche
 
     /// <summary>True for a person who argued at the microphone (their tag); false for a persona from the cast.</summary>
     public bool IsPerson { get; init; }
+
+    /// <summary>True when a portrait image exists for this cast persona.</summary>
+    public bool HasFace { get; init; }
 }
 
 /// <summary>What a fighter may change about themselves: the name, never the tag.</summary>
@@ -322,6 +335,26 @@ public sealed record SharedMatchDto(
     IReadOnlyList<string> Reasons)
 {
     public bool IsDraw => string.IsNullOrEmpty(Winner);
+
+    public int? Side1Score { get; init; }
+
+    public int? Side2Score { get; init; }
+
+    public double? Side1TalkShare { get; init; }
+
+    public double? Side2TalkShare { get; init; }
+
+    public Stance? Side1Stance { get; init; }
+
+    public string? BestQuote { get; init; }
+
+    public string? BestQuoteSpeaker { get; init; }
+
+    public string? TopFallacy { get; init; }
+
+    public string? TopFallacyQuote { get; init; }
+
+    public IReadOnlyList<PosterStatDto>? TaleOfTheTape { get; init; }
 }
 
 /// <summary>What sharing a ruling gives back: the token, and the path it is readable at.</summary>

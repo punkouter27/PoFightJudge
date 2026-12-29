@@ -6,15 +6,14 @@
 @inject IWebAssemblyHostEnvironment HostEnvironment
 @inject IJSRuntime JS
 @inject ThemeInterop Theme
+@inject Preferences Prefs
 @using Microsoft.AspNetCore.Components.WebAssembly.Authentication
 @using PoFightJudge.Client.Features.Auth
+@using PoFightJudge.Shared.Models
 
 <PageTitle>Settings · PoFightJudge</PageTitle>
 
-@* Where the Po header's gear goes, signed in or out: who you are and the way out, plus the two things every Po app's
-   settings say — the theme follows the device, and which build this is. How the app plays (sound, stage effects,
-   detailed analysis, spin heat, the host) is fixed in `Preferences`, not chosen here. *@
-<PageShell Width="PageShell.ShellWidth.Narrow" Eyebrow="Settings" Title="Settings" Lead="Who is signed in, and which build this is.">
+<PageShell Width="PageShell.ShellWidth.Narrow" Eyebrow="Settings" Title="Settings" Lead="Audio, 1P microphone behavior, default host, and account.">
     <div class="po-scope">
         <section class="po-settings po-card" aria-label="Settings">
             <div class="setting">
@@ -22,8 +21,29 @@
                 <span class="po-muted" data-testid="settings-theme">Follows your device (@(Theme.IsDark ? "dark" : "light") now)</span>
             </div>
             <div class="setting">
+                <span class="po-eyebrow">Mute voices</span>
+                <RadzenSwitch @bind-Value="Prefs.Muted" Name="muteVoices" aria-label="Mute spoken voices" />
+            </div>
+            <div class="setting">
+                <span class="po-eyebrow">1P auto-listen mic</span>
+                <RadzenSwitch @bind-Value="Prefs.AutoListen" Name="autoListen" aria-label="Open microphone automatically on 1P turn" />
+            </div>
+            <div class="setting">
+                <span class="po-eyebrow">1P hands-free auto-send</span>
+                <RadzenSwitch @bind-Value="Prefs.HandsFreeAutoSend" Name="handsFreeAutoSend" aria-label="Automatically send 1P voice transcription without review" />
+            </div>
+            <div class="setting">
+                <span class="po-eyebrow">Default 2P host</span>
+                <RadzenDropDown @bind-Value="Prefs.Host" Data="@HostPersonaCatalogue.All" ValueProperty="Id" TextProperty="Name"
+                                TValue="HostPersonaId" aria-label="Default 2P host" />
+            </div>
+            <div class="setting">
                 <span class="po-eyebrow">Build</span>
                 <span class="po-muted" data-testid="settings-build">v@(BuildStamp.Version)</span>
+            </div>
+            <div class="links">
+                <RadzenLink Path="history" Text="History" Icon="history" />
+                <RadzenLink Path="diag" Text="System status" Icon="monitor_heart" />
             </div>
             <AuthorizeView>
                 <Authorized>
@@ -37,12 +57,15 @@
                 <Authorized>
                     @if (!HostEnvironment.IsProduction())
                     {
-                        <div class="links">
-                            <RadzenButton Text="Dev: Fake user" Icon="switch_account" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" Size="ButtonSize.Small"
-                                          Click="@(() => AccountMenu.SwitchFakeUserAsync(JS, Nav, "dev@pofightjudge.dev"))" />
-                            <RadzenButton Text="Clear Dev user" Icon="person_off" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" Size="ButtonSize.Small"
-                                          Click="@(() => AccountMenu.SwitchFakeUserAsync(JS, Nav, null))" />
-                        </div>
+                        <details>
+                            <summary class="po-eyebrow">Developer account switch</summary>
+                            <div class="links">
+                                <RadzenButton Text="Dev: Fake user" Icon="switch_account" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" Size="ButtonSize.Small"
+                                              Click="@(() => AccountMenu.SwitchFakeUserAsync(JS, Nav, "dev@pofightjudge.dev"))" />
+                                <RadzenButton Text="Clear Dev user" Icon="person_off" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" Size="ButtonSize.Small"
+                                              Click="@(() => AccountMenu.SwitchFakeUserAsync(JS, Nav, null))" />
+                            </div>
+                        </details>
                     }
                     <RadzenButton Text="Sign out" Icon="logout" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small"
                                   Click="SignOutAsync" Disabled="@_signingOut" />

@@ -3,10 +3,10 @@
 @layout MainLayout
 @inject IApiClient Api
 @inject NavigationManager Nav
+@inject SaveInterop Save
+@inject NotificationService Notifications
 
 <PageTitle>@Title · PoFightJudge</PageTitle>
-
-<Backdrop />
 
 <PageShell Width="PageShell.ShellWidth.Standard" Eyebrow="Somebody sent you this" Title="@Title" Lead="@Lead">
     <ChildContent>
@@ -30,7 +30,8 @@
         else
         {
             <RulingCard Side1="@_shared.Side1Name" Side2="@_shared.Side2Name" Winner="@(_shared.IsDraw ? null : _shared.Winner)"
-                        Summary="@_shared.Verdict" Reasons="@_shared.Reasons">
+                        Summary="@_shared.Verdict" Reasons="@_shared.Reasons"
+                        WinningSide="@Sides.OfWinner(_shared.Winner, _shared.Side1Name, _shared.Side2Name, _shared.Side1Stance)">
                 <Header>
                     <ModeBadge Mode="@_shared.Mode" />
                     <span class="po-muted">@_shared.StartedAt.LocalDateTime.ToString("d MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture)</span>
@@ -39,11 +40,114 @@
                         <RehearsalChip />
                     }
                 </Header>
+                <ChildContent>
+                    <div class="poster-actions">
+                        <RadzenButton Text="@(_saving ? "Drawing poster…" : "Download fight poster")" Icon="photo_camera"
+                                      ButtonStyle="ButtonStyle.Primary" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                                      Disabled="@_saving" Click="@DownloadPosterAsync" />
+                        @if (_posterNote is not null)
+                        {
+                            <span class="po-muted poster-note" role="status">@_posterNote</span>
+                        }
+                    </div>
+                </ChildContent>
             </RulingCard>
 
+            @* #20 Fight-Night Poster Card — compact Tale of the Tape, featured quote, and stamped fallacy *@
+            @if (HasPosterDetails)
+            {
+                <section class="po-card poster-card" aria-label="Fight night poster card">
+                    <div class="poster-matchup">
+                        <div class="poster-side p1">
+                            <span class="po-display poster-name">@_shared.Side1Name</span>
+                            @if (_shared.Side1Stance is { } st1)
+                            {
+                                <span class="po-chip po-chip--muted">@st1</span>
+                            }
+                            @if (_shared.Side1Score is { } sc1)
+                            {
+                                <strong class="poster-score">@sc1</strong>
+                            }
+                        </div>
+                        <span class="po-eyebrow poster-vs">VS</span>
+                        <div class="poster-side p2">
+                            @if (_shared.Side2Score is { } sc2)
+                            {
+                                <strong class="poster-score">@sc2</strong>
+                            }
+                            @if (_shared.Side1Stance is { } st2)
+                            {
+                                <span class="po-chip po-chip--muted">@st2.Opposite()</span>
+                            }
+                            <span class="po-display poster-name">@_shared.Side2Name</span>
+                        </div>
+                    </div>
+
+                    @if (_shared.Side1TalkShare is { } s1 && _shared.Side2TalkShare is { } s2 && s1 + s2 > 0)
+                    {
+                        var pct1 = (int)Math.Round(100.0 * s1 / (s1 + s2));
+                        var pct2 = 100 - pct1;
+                        <div class="rope-block">
+                            <div class="rope-bar" aria-hidden="true">
+                                <div class="rope-p1" style="@($"width:{pct1}%")"></div>
+                            </div>
+                            <div class="rope-labels po-muted">
+                                <span>@pct1% talk share</span>
+                                <span>@pct2% talk share</span>
+                            </div>
+                        </div>
+                    }
+
+                    @if (_shared.TaleOfTheTape is { Count: > 0 } tape)
+                    {
+                        <div class="tape-grid">
+                            @foreach (var stat in tape)
+                            {
+                                <div class="tape-row">
+                                    <span class="tape-num p1">@stat.Side1</span>
+                                    <div class="tape-track left" aria-hidden="true">
+                                        <div class="tape-fill p1" style="@($"width:{stat.Side1}%")"></div>
+                                    </div>
+                                    <span class="tape-label po-eyebrow">@stat.Label</span>
+                                    <div class="tape-track right" aria-hidden="true">
+                                        <div class="tape-fill p2" style="@($"width:{stat.Side2}%")"></div>
+                                    </div>
+                                    <span class="tape-num p2">@stat.Side2</span>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(_shared.BestQuote))
+                    {
+                        <blockquote class="zinger">
+                            <p>“@_shared.BestQuote”</p>
+                            @if (!string.IsNullOrWhiteSpace(_shared.BestQuoteSpeaker))
+                            {
+                                <footer class="po-muted">— @_shared.BestQuoteSpeaker</footer>
+                            }
+                        </blockquote>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(_shared.TopFallacy))
+                    {
+                        <div class="slip">
+                            <FallacyStamp Stamp="@_shared.TopFallacy" />
+                            <div>
+                                <strong>@_shared.TopFallacy</strong>
+                                @if (!string.IsNullOrWhiteSpace(_shared.TopFallacyQuote))
+                                {
+                                    <p class="po-muted">“@_shared.TopFallacyQuote”</p>
+                                }
+                            </div>
+                        </div>
+                    }
+                </section>
+            }
+
             <p class="po-muted note">
-                This is the ruling only. The recording, the transcript and everything measured about how the two of them
-                argued stay with the account that made it.
+                This is the ruling and fight-night poster only. The recording, full transcript, and private account
+                dossier stay with the account that made it.
             </p>
 
             <div class="go">
@@ -57,7 +161,9 @@
 @code {
     private SharedMatchDto? _shared;
     private bool _loading = true;
+    private bool _saving;
     private string? _failed;
+    private string? _posterNote;
 
     [Parameter] public string Token { get; set; } = string.Empty;
 
@@ -67,10 +173,18 @@
         ? "Looking it up."
         : "The judge's ruling on an argument somebody else had.";
 
+    private bool HasPosterDetails => _shared is not null
+        && (_shared.Side1Score is not null
+            || _shared.Side1TalkShare is not null
+            || _shared.TaleOfTheTape is { Count: > 0 }
+            || !string.IsNullOrWhiteSpace(_shared.BestQuote)
+            || !string.IsNullOrWhiteSpace(_shared.TopFallacy));
+
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
         _failed = null;
+        _posterNote = null;
         try
         {
             _shared = Token.Length == 0 ? null : await Api.GetSharedAsync(Token);
@@ -84,6 +198,36 @@
         finally
         {
             _loading = false;
+        }
+    }
+
+    private async Task DownloadPosterAsync()
+    {
+        if (_shared is null || _saving)
+        {
+            return;
+        }
+
+        _saving = true;
+        _posterNote = null;
+        try
+        {
+            var outcome = await Save.StoryAsync(StoryCard.FromShared(_shared));
+            _posterNote = outcome switch
+            {
+                "saved" => "Saved 1080×1920 Fight-Night Poster PNG.",
+                "shared" => "Shared.",
+                "failed" => "This browser could not draw the poster.",
+                _ => null,
+            };
+            if (outcome is "saved" or "shared")
+            {
+                Notifications.Notify(NotificationSeverity.Success, "Fight poster ready", _posterNote ?? string.Empty);
+            }
+        }
+        finally
+        {
+            _saving = false;
         }
     }
 }

@@ -56,6 +56,12 @@ h2 {
   margin-top: var(--po-space-1);
 }
 
+.channel ::deep .cta .rz-button-box {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--po-space-1);
+}
+
 .channel.p1 ::deep .cta { background: var(--po-p1); }
 .channel.p2 ::deep .cta { background: var(--po-p2); }
 .channel.accent ::deep .cta { background: var(--po-accent); color: var(--po-accent-fg); }
@@ -86,14 +92,10 @@ h2 {
   }
 
   .channel ::deep .cta {
+    align-self: center;
     margin-top: 0;
     font-size: var(--po-text-2xs);
     padding-inline: var(--po-space-2);
-    max-width: 8.5rem;
-  }
-
-  .channel ::deep .cta {
-    align-self: center;
-    margin-top: 0;
+    white-space: nowrap;
   }
 }

@@ -38,6 +38,38 @@ public class StoryCardTests
 
         unruled.Headline.Should().Be("Nobody took it.");
         unruled.Rehearsal.Should().BeTrue("a rehearsal is marked as one on the picture as well as the page");
+
+        // Enriched Fight-Night Poster fields (#20) on Verdict, SharedRuling, and WatchReplay.
+        var poster = Verdict.Story(Report(ruled: true), rehearsal: false, side1Stance: Stance.For);
+        poster.OneScore.Should().BeGreaterThan(0);
+        poster.TwoScore.Should().BeGreaterThan(0);
+        poster.OneStance.Should().Be("FOR");
+        poster.TwoStance.Should().Be("AGAINST");
+        poster.BestQuote.Should().Be("best");
+        poster.Stats.Should().HaveCount(4);
+
+        var shared = new SharedMatchDto(MatchMode.Fight, DateTimeOffset.UnixEpoch, "the thermostat", "AL", "SM", "AL", "AL took it.", false, ["louder"])
+        {
+            Side1Score = 82,
+            Side2Score = 68,
+            Side1TalkShare = 0.58,
+            Side2TalkShare = 0.42,
+            Side1Stance = Stance.For,
+            BestQuote = "Check the thermostat log.",
+            BestQuoteSpeaker = "AL",
+            TopFallacy = "Strawman",
+            TopFallacyQuote = "So you want us to freeze?",
+            TaleOfTheTape = [new PosterStatDto("Logic", 80, 60)],
+        };
+        var sharedPoster = PoFightJudge.Client.Services.StoryCard.FromShared(shared);
+        sharedPoster.Headline.Should().Be("AL took it.");
+        sharedPoster.OneScore.Should().Be(82);
+        sharedPoster.TwoScore.Should().Be(68);
+        sharedPoster.OneStance.Should().Be("FOR");
+        sharedPoster.TwoStance.Should().Be("AGAINST");
+        sharedPoster.BestQuote.Should().Be("Check the thermostat log.");
+        sharedPoster.Fallacy.Should().Be("Strawman");
+        sharedPoster.FileName.Should().Be("the-thermostat-poster.png");
     }
 
     private static AnalysisReportDto Report(bool ruled)

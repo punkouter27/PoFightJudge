@@ -53,14 +53,8 @@ public sealed class WatchPlayTests : BunitContext, IAsyncLifetime
         Services.AddSingleton(_simulation);
         Services.AddSingleton<TimeProvider>(_clock);
         Services.AddScoped<AudioInterop>();
-        Services.AddScoped<FxInterop>();
-        // The stage makes a noise and draws on itself; both are best-effort, and under bunit both are no-ops.
         Services.AddSingleton(Substitute.For<ILocalStorageService>());
-        Services.AddScoped<SfxInterop>();
-        Services.AddScoped<GfxInterop>();
-        Services.AddScoped<ParticleInterop>();
         Services.AddScoped<MicInterop>();
-        Services.AddScoped<AsrInterop>();
         Services.AddScoped<Preferences>();
         JSInterop.Mode = JSRuntimeMode.Loose;
 
@@ -165,22 +159,6 @@ public sealed class WatchPlayTests : BunitContext, IAsyncLifetime
     }
 
     [Fact(Timeout = 60_000)]
-    public async Task Each_round_rings_in_with_a_bell_across_the_stage_and_a_wipe_over_it()
-    {
-        _simulation.Set(Matthew, Kimberly, "the thermostat", Stance.For);
-
-        var cut = Render<WatchPlay>();
-        await RunToTheEndAsync(cut, _clock);
-        await cut.WaitForAssertionAsync(() => cut.FindAll("section.verdict").Should().HaveCount(1), TimeSpan.FromSeconds(10));
-
-        string[] Called(string identifier) =>
-            [.. JSInterop.Invocations.Where(i => string.Equals(i.Identifier, identifier, StringComparison.Ordinal)).Select(i => (string)i.Arguments[0]!)];
-
-        Called(SfxInterop.Play).Count(n => string.Equals(n, Sfx.RoundBell, StringComparison.Ordinal)).Should().Be(WatchTurns.RoundsPerSide);
-        Called(FxInterop.Burst).Count(n => string.Equals(n, FxInterop.Round, StringComparison.Ordinal)).Should().Be(WatchTurns.RoundsPerSide);
-    }
-
-    [Fact(Timeout = 60_000)]
     public async Task The_persons_turn_stops_the_loop_until_they_have_said_something()
     {
         _simulation.Set(Matthew, Person, null);
@@ -195,9 +173,12 @@ public sealed class WatchPlayTests : BunitContext, IAsyncLifetime
         _asked.Should().HaveCount(1, "the page does not write the person's line for them");
         cut.Markup.Should().Contain("Kim", "the panel addresses the person by the name they argue under");
 
-        // While it listens the turn is spoken, so there is no box taking up the panel and nothing to press.
-        cut.FindAll("textarea[name=line]").Should().BeEmpty("a turn that is being spoken has nothing to type into");
-        cut.FindAll("button").Should().NotContain(b => b.TextContent.Contains("Type it instead", StringComparison.Ordinal), "listening is voice only");
+        // While it listens the box stays out of the way, AND Stop & type lets the player escape to typing anytime.
+        cut.FindAll("textarea[name=line]").Should().BeEmpty("a turn that is being spoken hides the box until cancelled or finished");
+        cut.FindAll("button").Should().Contain(b => b.TextContent.Contains("Stop & type", StringComparison.Ordinal), "players can always abort mic listening and type");
+
+        // Inline markdown emphasis is stripped when rendering dialogue lines.
+        WatchTurns.Shown("Your risotto is *undercooked* and **raw** (snaps)").Should().Be("Your risotto is undercooked and raw");
 
         // They say something, then pause. The microphone hands back nothing usable here, so the box comes back.
         var level = JSInterop.Setup<double>(MicInterop.Level);

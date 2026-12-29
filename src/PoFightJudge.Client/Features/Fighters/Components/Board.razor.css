@@ -1,0 +1,43 @@
+::deep .board { width: 100%; }
+
+::deep .board .openable { cursor: pointer; }
+
+.who-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--po-space-2);
+  min-width: 0;
+}
+
+.who-text {
+  display: flex;
+  align-items: center;
+  gap: var(--po-space-1);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+::deep .who-link { font-weight: 600; }
+
+::deep .avatar {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--po-border);
+  background: var(--po-surface-2);
+}
+
+.avatar--tag {
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--po-text-xs);
+  color: var(--po-muted);
+}
+
+.tag-sub { font-size: var(--po-text-xs); }
+
+.rate-value { margin-inline-start: var(--po-space-2); font-variant-numeric: tabular-nums; }
+
+.cast-mark { margin-inline-start: var(--po-space-1); font-size: var(--po-text-xs); }

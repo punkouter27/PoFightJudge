@@ -13,6 +13,8 @@ namespace PoFightJudge.Api.Features.Voice;
 /// </summary>
 public sealed partial class AzureTranscriptionService(IHttpClientFactory httpClients, GeminiModelOptions models, AiLatencyTracker latency, ILogger<AzureTranscriptionService> logger) : ITranscriptionService
 {
+    public const string Operation = "transcribe";
+
     public string Name => "azure";
 
     public bool IsEnabled => true;
@@ -25,13 +27,11 @@ public sealed partial class AzureTranscriptionService(IHttpClientFactory httpCli
             return string.Empty;
         }
 
-        // The gpt-4o-transcribe family needs a chunking strategy; whisper, which would not, invents "you" for a
-        // silent clip where this family returns nothing (measured 2026-10-27).
         using var form = AzureAudio.TranscriptionForm(wav, models.TurnTranscribe, "json", ("chunking_strategy", "auto"));
         var started = Stopwatch.GetTimestamp();
-        var body = await AzureAudio.TranscribeAsync(httpClients.CreateClient(GeminiHttpClients.Fast), models.TurnTranscribe, form, GeminiTranscriptionService.Operation, ct);
+        var body = await AzureAudio.TranscribeAsync(httpClients.CreateClient(GeminiHttpClients.Fast), models.TurnTranscribe, form, Operation, ct);
         var elapsed = Stopwatch.GetElapsedTime(started);
-        latency.Record(GeminiTranscriptionService.Operation, elapsed.TotalMilliseconds);
+        latency.Record(Operation, elapsed.TotalMilliseconds);
         LogCompleted(logger, models.TurnTranscribe, wav.Length, elapsed.TotalMilliseconds);
 
         return Transcripts.Clean(body?["text"]?.GetValue<string>() ?? string.Empty);

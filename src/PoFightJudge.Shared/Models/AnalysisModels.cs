@@ -73,7 +73,8 @@ public sealed record AnalysisReportDto(
     string SpeakerMappingNote,
     double AnalysisSeconds,
     DateTimeOffset GeneratedAt,
-    IReadOnlyList<HighlightDto>? Highlights = null);
+    IReadOnlyList<HighlightDto>? Highlights = null,
+    FightForensicsDto? Forensics = null);
 
 /// <summary>A quotable moment, playable as a clip. Offsets are seconds into the recording of the room.</summary>
 public sealed record HighlightDto(Speaker Speaker, string Label, string Quote, double StartSeconds, double EndSeconds);

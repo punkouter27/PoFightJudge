@@ -1,7 +1,0 @@
-::deep .board { width: 100%; }
-
-::deep .board .openable { cursor: pointer; }
-
-.rate-value { margin-inline-start: var(--po-space-2); font-variant-numeric: tabular-nums; }
-
-.cast-mark { margin-inline-start: var(--po-space-1); font-size: var(--po-text-xs); }

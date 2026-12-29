@@ -16,8 +16,10 @@ public sealed partial class WatchReplay : ComponentBase, IDisposable
     private MatchDto? _match;
     private bool _loading = true;
     private bool _playingAll;
+    private bool _postering;
     private int _speaking = -1;
     private string? _error;
+    private string? _posterNote;
 
     [Parameter] public string MatchIdText { get; set; } = string.Empty;
 
@@ -28,6 +30,18 @@ public sealed partial class WatchReplay : ComponentBase, IDisposable
     [Inject] private SetupMemory Memory { get; set; } = default!;
 
     [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    [Inject] private SaveInterop Save { get; set; } = default!;
+
+    [Inject] private Radzen.NotificationService Notifications { get; set; } = default!;
+
+    private string? WinnerName => _match is null || _match.IsDraw
+        ? null
+        : string.Equals(_match.Winner, _match.Side1.Id, StringComparison.OrdinalIgnoreCase)
+            ? _match.Side1.DisplayName
+            : string.Equals(_match.Winner, _match.Side2.Id, StringComparison.OrdinalIgnoreCase)
+                ? _match.Side2.DisplayName
+                : _match.Winner;
 
     private string Title => _match?.Topic is { Length: > 0 } topic ? topic : "Replay";
 
@@ -101,6 +115,36 @@ public sealed partial class WatchReplay : ComponentBase, IDisposable
         if (_match is not null)
         {
             _match = _match with { ShareToken = token };
+        }
+    }
+
+    private async Task PosterAsync()
+    {
+        if (_match is null || _postering)
+        {
+            return;
+        }
+
+        _postering = true;
+        _posterNote = null;
+        try
+        {
+            var outcome = await Save.StoryAsync(StoryCard.FromWatch(_match, _turns), _leaving.Token);
+            _posterNote = outcome switch
+            {
+                "saved" => "Saved 1080×1920 Fight-Night Poster PNG.",
+                "shared" => "Shared.",
+                "failed" => "This browser could not draw the poster.",
+                _ => null,
+            };
+            if (outcome is "saved" or "shared")
+            {
+                Notifications.Notify(Radzen.NotificationSeverity.Success, "Fight poster ready", _posterNote ?? string.Empty);
+            }
+        }
+        finally
+        {
+            _postering = false;
         }
     }
 

@@ -184,15 +184,17 @@ public class JudgeEvalTests(ITestOutputHelper output)
     [SkippableFact]
     public async Task The_real_judge_agrees_with_the_golden_fights()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Key), $"{ConfigKeys.Ai.GeminiApiKeyEnvVar} is not set, so there is no judge to evaluate.");
+        var endpointText = Environment.GetEnvironmentVariable("POFIGHTJUDGE_AZURE_OPENAI_ENDPOINT");
+        Skip.If(!Uri.TryCreate(endpointText, UriKind.Absolute, out var endpoint), "POFIGHTJUDGE_AZURE_OPENAI_ENDPOINT is not set, so there is no judge to evaluate.");
 
         var models = GeminiModelOptions.Defaults with { Judge = Environment.GetEnvironmentVariable("EVAL_JUDGE_MODEL") ?? GeminiModelOptions.Defaults.Judge };
         var services = new ServiceCollection()
             .AddLogging(b => b.SetMinimumLevel(LogLevel.Warning))
             .AddSingleton<AiLatencyTracker>()
-            .AddGeminiClients(Key);
+            .AddSingleton<AzureOpenAiToken>()
+            .AddGeminiClients(apiKey: null, azureEndpoint: endpoint);
         await using var provider = services.BuildServiceProvider();
-        var judge = new WatchAi(ActivatorUtilities.CreateInstance<GeminiTextClient>(provider), models);
+        var judge = new WatchAi(ActivatorUtilities.CreateInstance<AzureOpenAiText>(provider), models);
 
         var husband = Profile.Create("JD", ProfileRole.Husband, "golf, grilling", "clutter, being late", "money, chores", "measure twice, cut once");
         var wife = Profile.Create("MK", ProfileRole.Wife, "gardening, true crime", "waste, loud chewing", "in-laws, plans", "family above everything");

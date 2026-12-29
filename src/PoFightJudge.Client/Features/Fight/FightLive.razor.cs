@@ -1,6 +1,7 @@
 using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using PoFightJudge.Client.Features.Fight.Components;
 using PoFightJudge.Client.Layout.Components;
 using PoFightJudge.Client.Services;
 using PoFightJudge.Shared.Identifiers;
@@ -18,13 +19,9 @@ namespace PoFightJudge.Client.Features.Fight;
 /// </remarks>
 public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyncDisposable
 {
-    /// <summary>The element the backdrop is drawn on, and the one the glass above it blurs.</summary>
     public const string StageSelector = ".stage";
 
-    /// <summary>The PoFx class the stage breaks up with when the host is cut off (see FightLive.razor.css).</summary>
-    private const string GlitchEffect = "glitch";
-
-    /// <summary>Where the debate clock starts running hot. The backdrop turns over the last half-minute.</summary>
+    /// <summary>Where the debate clock starts running hot.</summary>
     private const int HeatFromSeconds = 30;
 
     private readonly CaptionLog _captions = new();
@@ -64,18 +61,7 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
     private bool _ending;
     private string? _problem;
     private string? _fatal;
-
-    /// <summary>Whether the browser took the backdrop. No is a perfectly good answer; the glass has its own floor.</summary>
-    private bool _drawn;
-
-    /// <summary>The phase the last stinger was played for, so one phase is announced once.</summary>
-    private SessionPhase? _announced;
-
-    /// <summary>Who was last handed the floor, so the cue is played on the change rather than on every snapshot.</summary>
     private Speaker? _lastFloor;
-
-    /// <summary>The clock on the last snapshot, so a riser is played on the crossing rather than on every one after it.</summary>
-    private int _lastRemaining = int.MaxValue;
 
     [Parameter] public string MatchIdText { get; set; } = string.Empty;
 
@@ -90,14 +76,6 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     private LeaveGuard? _guard;
-
-    [Inject] private SfxInterop Sound { get; set; } = default!;
-
-    [Inject] private GfxInterop Gfx { get; set; } = default!;
-
-    [Inject] private ParticleInterop Particles { get; set; } = default!;
-
-    [Inject] private FxInterop Fx { get; set; } = default!;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
 
@@ -127,20 +105,12 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
             return;
         }
 
-        // The click that started the fight is the gesture the effects context needs.
-        await Sound.ArmAsync();
-
         try
         {
             _table = string.Equals((await Storage.GetItemAsStringAsync(TableKey))?.Trim('"'), "on", StringComparison.Ordinal);
-            if (_table)
-            {
-                await Js.InvokeVoidAsync("PoFx.table", true, false);
-            }
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException)
         {
-            // Storage blocked: the ordinary stage, as it always was.
         }
 
         _connection = Connections.Create();
@@ -166,20 +136,6 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
         _listening = true;
     }
 
-    /// <summary>
-    /// Mounts the stage's ink once the stage is really in the page: a fluid that whoever has the floor pours their
-    /// colour into from their side, as hard as they are talking, and the host pours into from below. A browser that
-    /// cannot simulate it (no float render targets) gets the backdrop that breathes with the host instead.
-    /// </summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender && _fatal is null)
-        {
-            _drawn = await Gfx.MountAsync(StageSelector, Shaders.Fluid, GfxInterop.LiveLevel)
-                || await Gfx.MountAsync(StageSelector, Shaders.Backdrop, GfxInterop.LiveLevel);
-        }
-    }
-
     public void OnHostAudio(byte[] pcm24k) => Dispatch(async () =>
     {
         _hostSpeaking = true;
@@ -188,17 +144,8 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
 
     public void OnHostInterrupted() => Dispatch(async () =>
     {
-        var cutIn = _hostSpeaking;
         _hostSpeaking = false;
         await Audio.ClearPlaybackAsync();
-
-        // Somebody talked over the host, so the picture breaks up and the line crackles: a cut-in is a foul and it
-        // should feel like one. Only when the host really was mid-sentence — an interruption of silence is not one.
-        if (cutIn)
-        {
-            await Fx.BurstAsync(GlitchEffect);
-            await Sound.PlayAsync(Sfx.Glitch);
-        }
     });
 
     /// <summary>
@@ -229,7 +176,6 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
         if (flag is not null)
         {
             _flag = flag;
-            await Sound.PlayAsync(Sfx.Stamp);
         }
 
         // The tags are only known once the first snapshot lands, so their records are read then and not before.
@@ -244,8 +190,16 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
             _tape = false;
         }
 
-        await AnnounceAsync(snapshot);
-        await PaintAsync(snapshot);
+        if (_lastFloor != snapshot.Speaking)
+        {
+            var had = _lastFloor;
+            _lastFloor = snapshot.Speaking;
+            if (snapshot.Speaking is not null && had is not null && _table)
+            {
+                await BuzzAsync();
+            }
+        }
+
         if (await VoicedAsync() is { } heard)
         {
             _floor.Tick(snapshot.Speaking, _hostSpeaking, heard.Voiced);
@@ -273,97 +227,7 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
         }
     }
 
-    /// <summary>
-    /// The show's punctuation: a sting on each new phase and a cue when the floor changes hands. Both land over
-    /// the host rather than beside them — the host is usually mid-sentence when the phase turns over, and a sound
-    /// competing with the words is worse than no sound.
-    /// </summary>
-    private async Task AnnounceAsync(DebateSnapshotDto snapshot)
-    {
-        if (_announced != snapshot.Phase)
-        {
-            _announced = snapshot.Phase;
-            if (StingFor(snapshot.Phase) is { } sting)
-            {
-                await Sound.PlayOverAsync(sting, 0.7);
-            }
-        }
-
-        // Half a minute to go, and ten seconds: a climb that never arrives, under the host rather than over them.
-        if (RiserDue(snapshot.Phase, _lastRemaining, snapshot.DebateRemainingSeconds))
-        {
-            await Sound.PlayAsync(Sfx.Riser);
-        }
-
-        _lastRemaining = snapshot.DebateRemainingSeconds;
-
-        // Only a real hand-over, and only while somebody actually has the floor: the host taking it back is their
-        // own voice saying so.
-        if (_lastFloor != snapshot.Speaking)
-        {
-            var had = _lastFloor;
-            _lastFloor = snapshot.Speaking;
-            if (snapshot.Speaking is not null && had is not null)
-            {
-                await Sound.PlayAsync(Sfx.Cue);
-                if (_table)
-                {
-                    await BuzzAsync();
-                }
-            }
-        }
-    }
-
-    /// <summary>Which sound belongs to a phase. Intro has none: the host is already talking over it.</summary>
-    public static string? StingFor(SessionPhase phase) => phase switch
-    {
-        SessionPhase.Setup => Sfx.Intro,
-        SessionPhase.Debate => Sfx.Bell,
-        SessionPhase.Probe => Sfx.Probe,
-        SessionPhase.Verdict => Sfx.Ruling,
-        SessionPhase.Done => Sfx.BellThree,
-        _ => null,
-    };
-
-    /// <summary>
-    /// Points the backdrop at whoever has the floor and heats it as the clock runs down. Both are one number each,
-    /// and the shader does the rest — nothing here is drawn from .NET.
-    /// </summary>
-    private async Task PaintAsync(DebateSnapshotDto snapshot)
-    {
-        if (!_drawn)
-        {
-            return;
-        }
-
-        var mix = snapshot.Speaking switch
-        {
-            Speaker.Player1 => 0.12,
-            Speaker.Player2 => 0.88,
-            _ => 0.5,
-        };
-
-        var heat = HeatFor(snapshot.Phase, snapshot.DebateRemainingSeconds);
-        await Gfx.SetAsync(StageSelector, "mix", mix);
-        await Gfx.SetAsync(StageSelector, "heat", heat);
-
-        // Embers only while the clock is actually running out. Thirty a second at the death is enough to see and
-        // few enough that a phone does not notice them.
-        if (snapshot.Phase == SessionPhase.Debate)
-        {
-            await Particles.EmitAsync(StageSelector, heat * 30);
-        }
-        else
-        {
-            await Particles.EmitAsync(StageSelector, 0);
-        }
-    }
-
-    /// <summary>
-    /// How hot the backdrop runs, 0 to 1. It climbs through the last half-minute of arguing and sits halfway up
-    /// once the host has taken over — the questions and the ruling are not calm, but they are not a countdown
-    /// either. Public because it is the whole decision, and the only part of the backdrop worth asserting.
-    /// </summary>
+    /// <summary>How hot the fight runs, 0 to 1, climbing through the last half-minute of arguing.</summary>
     public static double HeatFor(SessionPhase phase, int remainingSeconds) => phase switch
     {
         SessionPhase.Debate when remainingSeconds is > 0 and <= HeatFromSeconds =>
@@ -412,7 +276,6 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
         if (snapshot.Phase is SessionPhase.Intro or SessionPhase.Setup)
         {
             _tape = true;
-            await Sound.PlayAsync(Sfx.Whoosh);
             _tapeDown = TakeTapeDownAsync();
         }
     }
@@ -450,12 +313,10 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
         _table = on;
         try
         {
-            await Js.InvokeVoidAsync("PoFx.table", on, true);
             await Storage.SetItemAsStringAsync(TableKey, on ? "on" : "off");
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException)
         {
-            // Not remembered, or not fullscreen. The stage is still the whole page.
         }
     }
 
@@ -542,25 +403,7 @@ public sealed partial class FightLive : ComponentBase, ILiveFightListener, IAsyn
     {
         await _leaving.CancelAsync();
         _tapeDown = null;
-
-        // Table mode belongs to this page: the chrome comes back, and so does the browser's.
-        if (_table)
-        {
-            try
-            {
-                await Js.InvokeVoidAsync("PoFx.table", false, true);
-            }
-            catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
-            {
-            }
-        }
-
         _leaving.Dispose();
-
-        // The canvas first: it holds a GL context and a frame loop, and both outlive a page that only half
-        // finished tidying itself up.
-        await Gfx.UnmountAsync(StageSelector, CancellationToken.None);
-        await Particles.ClearAsync(StageSelector, CancellationToken.None);
         await Audio.StopAsync(CancellationToken.None);
         if (_connection is not null)
         {

@@ -5,14 +5,7 @@ namespace PoFightJudge.Api.Features.Diagnostics;
 
 public static class DiagnosticsServiceExtensions
 {
-    /// <summary>
-    /// Registers the health checks. <c>ready</c>: configuration and storage. <c>ai</c> and <c>service</c>: live
-    /// reachability of every external service the app is set up to call (Gemini, Azure OpenAI, Fish Audio, Key Vault,
-    /// Microsoft sign-in, Application Insights, and local Seq in Development). Any HTTP answer counts for hosts that
-    /// want a token, because the point is DNS + TLS + the service answering, not an authenticated call; failures only
-    /// degrade, never fail, so an upstream blip cannot take the site out of rotation. A service that is not configured
-    /// is not probed — /diag says so instead.
-    /// </summary>
+    /// <summary>Registers live reachability health checks for Azure OpenAI, Key Vault, Entra Sign-in, and App Insights.</summary>
     public static IServiceCollection AddPoDiagnostics(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -21,17 +14,9 @@ public static class DiagnosticsServiceExtensions
         var checks = services.AddHealthChecks()
             .AddCheck<ConfigurationHealthCheck>("configuration", tags: [ReadyTagName]);
 
-        AddReachability(checks, "gemini-reachable", "https://generativelanguage.googleapis.com/", HealthEndpoints.AiTag);
-
         if (AbsoluteUri(configuration[ConfigKeys.Ai.AzureOpenAiEndpoint]) is { } openAi)
         {
             AddReachability(checks, "azure-openai", openAi, HealthEndpoints.AiTag);
-        }
-
-        if (!string.IsNullOrWhiteSpace(configuration[ConfigKeys.Ai.FishAudioApiKey])
-            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ConfigKeys.Ai.FishAudioApiKeyEnvVar)))
-        {
-            AddReachability(checks, "fish-audio", "https://api.fish.audio/", HealthEndpoints.AiTag);
         }
 
         if (AbsoluteUri(configuration[ConfigKeys.KeyVault.Uri]) is { } vault)
@@ -51,17 +36,11 @@ public static class DiagnosticsServiceExtensions
             AddReachability(checks, "app-insights", ingestion, HealthEndpoints.ServiceTag);
         }
 
-        if (environment.IsDevelopment() && HttpOrHttpsUri(configuration[ConfigKeys.Telemetry.SeqServerUrl]) is { } seq)
-        {
-            AddReachability(checks, "seq", seq, HealthEndpoints.ServiceTag);
-        }
-
         return services;
     }
 
     private const string ReadyTagName = HealthEndpoints.ReadyTag;
 
-    /// <summary>The ingestion host from the connection string App Service injects; null when telemetry is off.</summary>
     internal static string? AppInsightsIngestion()
     {
         if (Environment.GetEnvironmentVariable(ConfigKeys.Telemetry.AppInsightsEnvVar) is not { Length: > 0 } connection)
@@ -78,17 +57,11 @@ public static class DiagnosticsServiceExtensions
     private static string? AbsoluteUri(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri.ToString() : null;
 
-    private static string? HttpOrHttpsUri(string? value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-            ? uri.ToString()
-            : null;
-
-    private static void AddReachability(IHealthChecksBuilder checks, string name, string url, string tag, bool okOnly = false) =>
+    private static void AddReachability(IHealthChecksBuilder checks, string name, string url, string tag, bool okOnly = false, double timeoutSeconds = 5) =>
         checks.AddUrlGroup(
             o => o.AddUri(new Uri(url), s => s.ExpectHttpCodes(200, okOnly ? 299 : 499)),
             name: name,
             failureStatus: HealthStatus.Degraded,
             tags: [tag],
-            timeout: TimeSpan.FromSeconds(5));
+            timeout: TimeSpan.FromSeconds(timeoutSeconds));
 }

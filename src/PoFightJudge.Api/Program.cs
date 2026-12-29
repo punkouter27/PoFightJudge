@@ -24,7 +24,6 @@ using PoFightJudge.Shared;
 using PoFightJudge.Shared.Configuration;
 using PoFightJudge.Shared.Models;
 using PoFightJudge.Shared.Validators;
-using Scalar.AspNetCore;
 using Serilog;
 using Serilog.Events;
 
@@ -96,12 +95,6 @@ try
             .WriteTo.Console(
                 outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}",
                 formatProvider: System.Globalization.CultureInfo.InvariantCulture);
-
-        // Seq is a local structured-log viewer (docker-compose). Development only; the sink buffers if Seq is down.
-        if (ctx.HostingEnvironment.IsDevelopment() && ctx.Configuration[ConfigKeys.Telemetry.SeqServerUrl] is { Length: > 0 } seq)
-        {
-            cfg.WriteTo.Seq(seq, formatProvider: System.Globalization.CultureInfo.InvariantCulture);
-        }
     });
 
     // ── Telemetry ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -172,7 +165,6 @@ try
     builder.Services.TryAddSingleton(TimeProvider.System);
     builder.Services.AddMemoryCache();
     builder.Services.AddCarter();
-    builder.Services.AddOpenApi();
     builder.Services.AddProblemDetails();
     builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
     builder.Services.AddExceptionHandler<PoFightJudge.Api.Features.Diagnostics.AiUnavailableExceptionHandler>();
@@ -199,12 +191,7 @@ try
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
     app.UseMiddleware<SecurityHeadersMiddleware>();
-    if (app.Environment.IsDevelopment())
-    {
-        app.MapOpenApi().AllowAnonymous();
-        app.MapScalarApiReference(o => o.WithTitle("PoFightJudge API")).AllowAnonymous();
-    }
-    else
+    if (!app.Environment.IsDevelopment())
     {
         app.UseHsts();
         app.UseHttpsRedirection();

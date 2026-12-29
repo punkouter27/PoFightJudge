@@ -1,9 +1,12 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Carter;
 using PoFightJudge.Api.Common;
+using PoFightJudge.Api.Features.Analysis;
 using PoFightJudge.Api.Features.Auth;
 using PoFightJudge.Api.Features.Profiles;
 using PoFightJudge.Api.Features.Records;
+using PoFightJudge.Api.Features.Watch;
 using PoFightJudge.Shared;
 using PoFightJudge.Shared.Identifiers;
 using PoFightJudge.Shared.Models;
@@ -70,6 +73,7 @@ public sealed class FighterEndpoints : ICarterModule
         return
         [
             .. roster
+                .Where(f => byTag.ContainsKey(f.Tag))
                 .Select(f => f.ToDto())
                 .Select(dto => FighterStatsBuilder.Build(dto, byTag.GetValueOrDefault(dto.Tag, [])) with
                 {
@@ -81,7 +85,7 @@ public sealed class FighterEndpoints : ICarterModule
         ];
     }
 
-    /// <summary>Everything one person's page shows: who they are, their record, how they argue, and what they argued.</summary>
+    /// <summary>Everything one person's (or cast persona's) page shows: who they are, their record, how they argue, and what they argued.</summary>
     private static async Task<IResult> ProfileAsync(
         FighterId tag,
         ClaimsPrincipal user,
@@ -89,28 +93,182 @@ public sealed class FighterEndpoints : ICarterModule
         IFighterResultRepository results,
         IFighterWordsRepository words,
         IMatchRepository matches,
+        IProfileRepository profiles,
+        IWatchResultRepository watches,
         CancellationToken ct)
     {
-        if (await fighters.GetAsync(tag, ct) is not { } fighter)
+        var userId = user.UserId();
+        var fighter = await fighters.GetAsync(tag, ct);
+        if (fighter is not null)
         {
-            return Results.NotFound();
+            var rows = await results.ListForAsync(tag, userId, ct);
+            // Do not expose another account's fighter tag (0 rows here, >0 rows elsewhere) — fall through to cast or 404.
+            if (rows.Count > 0 || (await results.ListForAnyoneAsync(tag, ct)).Count == 0)
+            {
+                var dto = fighter.ToDto();
+                var ratings = EloRatings.Compute(await results.ListAllAsync(userId, ct));
+                var spoken = await words.MineAsync(matches, tag, userId, ct);
+                var stats = FighterStatsBuilder.Build(dto, rows) with { Rating = ratings.GetValueOrDefault(dto.Tag, EloRatings.Start) };
+                var style = StyleProfileBuilder.Build(dto.Tag, rows);
+                var careerWords = CareerWords.Compute(spoken);
+                var insights = await BuildInsightsAsync(dto.Tag, userId, stats, style, careerWords, rows, spoken, matches, ct);
+
+                return Results.Ok(new FighterProfileDto(
+                    dto,
+                    stats,
+                    style,
+                    rows,
+                    careerWords)
+                { Insights = insights });
+            }
         }
 
-        var rows = await results.ListForAsync(tag, user.UserId(), ct);
-        var dto = fighter.ToDto();
+        // Cast persona fallback so Leaderboard & Profiles cards open rich read-only profiles instead of 404.
+        if (await profiles.GetByIdAsync(ProfileId.From(tag.Value), ct) is { } castProfile)
+        {
+            return Results.Ok(await BuildCastProfileAsync(castProfile, watches, ct));
+        }
 
-        // A rating depends on everybody they argued with, so it is replayed over the account's whole record.
-        var ratings = EloRatings.Compute(await results.ListAllAsync(user.UserId(), ct));
+        return Results.NotFound();
+    }
 
-        // Every debate, not the model's bounded corpus: a career number that quietly stopped counting at twelve
-        // would be wrong in a way nobody could see from the page.
-        var spoken = await words.MineAsync(matches, tag, user.UserId(), ct);
-        return Results.Ok(new FighterProfileDto(
-            dto,
-            FighterStatsBuilder.Build(dto, rows) with { Rating = ratings.GetValueOrDefault(dto.Tag, EloRatings.Start) },
-            StyleProfileBuilder.Build(dto.Tag, rows),
-            rows,
-            CareerWords.Compute(spoken)));
+    private static async Task<FighterProfileDto> BuildCastProfileAsync(
+        Profile castProfile,
+        IWatchResultRepository watches,
+        CancellationToken ct)
+    {
+        var initials = castProfile.Initials;
+        var displayName = string.IsNullOrWhiteSpace(castProfile.Name) ? initials : castProfile.Name!;
+        var allWatches = await watches.ListAllAsync(ct);
+        var ratings = EloRatings.Compute(allWatches);
+        var mine = (await watches.ListForAsync(initials, ct)).OrderByDescending(w => w.At).ToList();
+
+        var firstAt = mine.Count > 0 ? mine[^1].At : DateTimeOffset.UtcNow;
+        var lastAt = mine.Count > 0 ? mine[0].At : DateTimeOffset.UtcNow;
+        var fighterDto = new FighterDto(initials, displayName, firstAt, lastAt, castProfile.Role);
+
+        var rows = mine.Select(w => new FighterResultDto(
+            initials,
+            string.Empty,
+            w.MatchId,
+            MatchMode.Watch,
+            w.At,
+            w.Topic,
+            w.Opponent,
+            w.Won,
+            w.Draw,
+            w.Score,
+            StyleSnapshot.Empty)).ToList();
+
+        var stats = FighterStatsBuilder.Build(fighterDto, rows) with
+        {
+            Rating = ratings.GetValueOrDefault(initials, EloRatings.Start),
+        };
+
+        var style = new StyleProfileDto(
+            initials,
+            rows.Count,
+            $"{RoundPromptBuilder.SliderLabel("logic", castProfile.LogicVsEmotion)}, {RoundPromptBuilder.SliderLabel("patience", castProfile.Patience)}",
+            [],
+            [],
+            string.Empty,
+            0,
+            string.Empty,
+            [],
+            castProfile.Philosophy ?? string.Empty,
+            [],
+            string.IsNullOrWhiteSpace(castProfile.Philosophy) ? $"{displayName} ({castProfile.Role})." : castProfile.Philosophy!);
+
+        var contexts = rows.Select(r => new FighterMatchContext(r, null, null, [], null)).ToList();
+        var insights = FighterInsightsBuilder.Build(initials, stats, style, CareerWordsDto.Empty, contexts);
+
+        return new FighterProfileDto(fighterDto, stats, style, rows, CareerWordsDto.Empty)
+        {
+            Insights = insights,
+            IsCast = true,
+            HasFace = !string.IsNullOrWhiteSpace(castProfile.FacePic),
+        };
+    }
+
+    private const int MaxDeepReports = 25;
+    private const int MaxTurnReads = 15;
+
+    private static async Task<FighterInsightsDto> BuildInsightsAsync(
+        string tag,
+        string userId,
+        FighterStatsDto stats,
+        StyleProfileDto style,
+        CareerWordsDto careerWords,
+        IReadOnlyList<FighterResultDto> rows,
+        IReadOnlyList<SpokenDebate> spoken,
+        IMatchRepository matches,
+        CancellationToken ct)
+    {
+        if (rows.Count == 0 && spoken.Count == 0)
+        {
+            return FighterInsightsDto.Empty;
+        }
+
+        var userMatches = (await matches.ListAsync(userId, mode: null, ct))
+            .GroupBy(m => m.Id.Value, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        var spokenByMatch = spoken
+            .GroupBy(s => s.MatchId.Value, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        var orderedRows = rows.OrderByDescending(r => r.At).ToList();
+
+        // Fetch recent fight reports in parallel for fact-checks, escalation, Gottman, and speech-metric tells.
+        var fightIds = orderedRows
+            .Where(r => r.Mode == MatchMode.Fight)
+            .Select(r => r.MatchId)
+            .Distinct()
+            .Take(MaxDeepReports)
+            .ToList();
+
+        var reportTasks = fightIds.Select(async id =>
+        {
+            var record = await matches.GetAnalysisAsync(id, ct);
+            if (record is not { Status: AnalysisStatus.Ready, ReportJson: { Length: > 0 } json })
+            {
+                return (id.Value, (AnalysisReportDto?)null);
+            }
+
+            try
+            {
+                return (id.Value, JsonSerializer.Deserialize<AnalysisReportDto>(json, GeminiJudgeClient.JsonOptions));
+            }
+            catch (JsonException)
+            {
+                return (id.Value, (AnalysisReportDto?)null);
+            }
+        });
+
+        var reports = (await Task.WhenAll(reportTasks))
+            .Where(x => x.Item2 is not null)
+            .ToDictionary(x => x.Value, x => x.Item2!, StringComparer.Ordinal);
+
+        // Fetch turns for recent matches whose listening score is not already cached in Forensics.
+        var needTurns = orderedRows
+            .Select(r => r.MatchId)
+            .Distinct()
+            .Where(id => !reports.TryGetValue(id.Value, out var r) || r.Forensics is null)
+            .Take(MaxTurnReads)
+            .ToList();
+
+        var turnTasks = needTurns.Select(async id => (id.Value, await matches.GetTurnsAsync(id, ct)));
+        var turnsByMatch = (await Task.WhenAll(turnTasks))
+            .ToDictionary(x => x.Value, x => x.Item2, StringComparer.Ordinal);
+
+        var contexts = orderedRows.Select(row => new FighterMatchContext(
+            row,
+            userMatches.GetValueOrDefault(row.MatchId.Value),
+            reports.GetValueOrDefault(row.MatchId.Value),
+            turnsByMatch.GetValueOrDefault(row.MatchId.Value, []),
+            spokenByMatch.GetValueOrDefault(row.MatchId.Value))).ToList();
+
+        return FighterInsightsBuilder.Build(tag, stats, style, careerWords, contexts);
     }
     /// <summary>
     /// The series between two people: every debate this account has on record between them, newest first. It is
@@ -232,9 +390,16 @@ public sealed class FighterEndpoints : ICarterModule
         return Results.NoContent();
     }
 
-    private static async Task<IReadOnlyList<FighterDto>> ListAsync(IFighterRepository fighters, CancellationToken ct)
+    private static async Task<IReadOnlyList<FighterDto>> ListAsync(
+        ClaimsPrincipal user,
+        IFighterRepository fighters,
+        IFighterResultRepository results,
+        CancellationToken ct)
     {
+        var myTags = (await results.ListAllAsync(user.UserId(), ct))
+            .Select(r => r.Tag)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var roster = await fighters.ListAsync(ct);
-        return [.. roster.Select(f => f.ToDto())];
+        return [.. roster.Where(f => myTags.Contains(f.Tag)).Select(f => f.ToDto())];
     }
 }

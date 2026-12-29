@@ -92,7 +92,10 @@
 
   async function draw(card) {
     try {
-      await Promise.all([document.fonts.load(`700 120px ${DISPLAY}`), document.fonts.load(`500 40px ${BODY}`)]);
+      await Promise.race([
+        Promise.all([document.fonts.load(`700 120px ${DISPLAY}`), document.fonts.load(`500 40px ${BODY}`)]),
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
     } catch (e) {
       // The fallbacks in the stacks will do.
     }
@@ -139,82 +142,148 @@
       ctx.fillText(label, W - MARGIN - width + 20, y - 3);
     }
 
-    y += 140;
-    ctx.font = `600 34px ${BODY}`;
+    y += 110;
+    ctx.font = `600 32px ${BODY}`;
     ctx.fillStyle = INK.accent;
     ctx.letterSpacing = '8px';
-    ctx.fillText('THE RULING', MARGIN, y);
+    ctx.fillText('FIGHT NIGHT POSTER  ·  THE RULING', MARGIN, y);
     ctx.letterSpacing = '0px';
 
-    y += 90;
-    ctx.font = `700 78px ${DISPLAY}`;
+    y += 80;
+    ctx.font = `700 74px ${DISPLAY}`;
     ctx.fillStyle = INK.fg;
-    y = paragraph(ctx, (card.topic || 'The argument').toUpperCase(), y, 82, 3);
+    y = paragraph(ctx, (card.topic || 'The argument').toUpperCase(), y, 78, 2);
 
     // The name, as big as two lines allow, in gold with a glow behind it.
-    y += 150;
-    const size = fit(ctx, card.headline.toUpperCase(), 230, 120);
+    y += 125;
+    const size = fit(ctx, card.headline.toUpperCase(), 200, 110);
     ctx.save();
     ctx.shadowColor = INK.accent;
     ctx.shadowBlur = 40;
     ctx.fillStyle = INK.accent;
-    wrap(ctx, card.headline.toUpperCase(), W - MARGIN * 2).forEach(function (line, i) {
+    const headlineLines = wrap(ctx, card.headline.toUpperCase(), W - MARGIN * 2);
+    headlineLines.forEach(function (line, i) {
       ctx.fillText(line, MARGIN, y + i * size * 0.92);
     });
     ctx.restore();
-    y += size * 0.92 * Math.max(1, wrap(ctx, card.headline.toUpperCase(), W - MARGIN * 2).length - 1) + 120;
+    y += size * 0.92 * Math.max(1, headlineLines.length - 1) + 95;
 
-    // The room: a rope in the two colours, split where it was split, the tags and their shares at its ends.
+    // Fighter matchup: names, optional stances, optional scores, and the room-split rope.
     const share = card.oneShare + card.twoShare > 0 ? card.oneShare / (card.oneShare + card.twoShare) : 0.5;
-    ctx.font = `700 68px ${DISPLAY}`;
+    const leftLabel = card.oneScore != null ? `${card.one}  ${card.oneScore}` : card.one;
+    const rightLabel = card.twoScore != null ? `${card.twoScore}  ${card.two}` : card.two;
+    ctx.font = `700 62px ${DISPLAY}`;
     ctx.fillStyle = INK.p1;
-    ctx.fillText(card.one, MARGIN, y);
+    ctx.fillText(leftLabel, MARGIN, y);
     ctx.fillStyle = INK.p2;
-    ctx.fillText(card.two, W - MARGIN - ctx.measureText(card.two).width, y);
-    y += 40;
+    ctx.fillText(rightLabel, W - MARGIN - ctx.measureText(rightLabel).width, y);
+
+    if (card.oneStance || card.twoStance) {
+      y += 42;
+      ctx.font = `600 26px ${BODY}`;
+      ctx.fillStyle = INK.muted;
+      if (card.oneStance) {
+        ctx.fillText(String(card.oneStance).toUpperCase(), MARGIN, y);
+      }
+      if (card.twoStance) {
+        const s2 = String(card.twoStance).toUpperCase();
+        ctx.fillText(s2, W - MARGIN - ctx.measureText(s2).width, y);
+      }
+    }
+
+    y += 32;
     const rope = W - MARGIN * 2;
     ctx.fillStyle = INK.p2;
-    ctx.fillRect(MARGIN, y, rope, 22);
+    ctx.fillRect(MARGIN, y, rope, 20);
     ctx.fillStyle = INK.p1;
-    ctx.fillRect(MARGIN, y, rope * share, 22);
+    ctx.fillRect(MARGIN, y, rope * share, 20);
     ctx.fillStyle = INK.accent;
     ctx.beginPath();
-    ctx.arc(MARGIN + rope * share, y + 11, 22, 0, Math.PI * 2);
+    ctx.arc(MARGIN + rope * share, y + 10, 20, 0, Math.PI * 2);
     ctx.fill();
-    y += 80;
-    ctx.font = `600 32px ${BODY}`;
+    y += 64;
+    ctx.font = `600 28px ${BODY}`;
     ctx.fillStyle = INK.muted;
-    const left = `${Math.round(share * 100)}% OF THE ROOM`;
-    const right = `${100 - Math.round(share * 100)}%`;
+    const left = `${Math.round(share * 100)}% TALK SHARE`;
+    const right = `${100 - Math.round(share * 100)}% TALK SHARE`;
     ctx.fillText(left, MARGIN, y);
     ctx.fillText(right, W - MARGIN - ctx.measureText(right).width, y);
 
+    // Optional Tale of the Tape mini bars (Logic, Persuasion, Evidence, Listening).
+    if (Array.isArray(card.stats) && card.stats.length > 0) {
+      y += 58;
+      const half = (rope - 220) / 2;
+      const center = W / 2;
+      card.stats.slice(0, 4).forEach(function (row) {
+        const s1 = Math.max(0, Math.min(100, Number(row.side1) || 0)) / 100;
+        const s2 = Math.max(0, Math.min(100, Number(row.side2) || 0)) / 100;
+
+        ctx.fillStyle = INK.surface;
+        ctx.fillRect(MARGIN, y - 16, half, 14);
+        ctx.fillRect(W - MARGIN - half, y - 16, half, 14);
+
+        ctx.fillStyle = INK.p1;
+        ctx.fillRect(MARGIN + half * (1 - s1), y - 16, half * s1, 14);
+        ctx.fillStyle = INK.p2;
+        ctx.fillRect(W - MARGIN - half, y - 16, half * s2, 14);
+
+        ctx.font = `700 26px ${DISPLAY}`;
+        ctx.fillStyle = INK.muted;
+        const lbl = String(row.label || '').toUpperCase();
+        ctx.fillText(lbl, center - ctx.measureText(lbl).width / 2, y - 2);
+        y += 44;
+      });
+    }
+
+    // Featured zinger quote box.
+    if (card.bestQuote && y < 1420) {
+      y += 34;
+      ctx.fillStyle = INK.surface;
+      ctx.fillRect(MARGIN, y - 34, rope, 178);
+      ctx.fillStyle = INK.accent;
+      ctx.fillRect(MARGIN, y - 34, 10, 178);
+      ctx.font = `500 36px ${BODY}`;
+      ctx.fillStyle = INK.fg;
+      const qLines = wrap(ctx, `“${card.bestQuote}”`, rope - 64).slice(0, 2);
+      qLines.forEach(function (line, i) {
+        ctx.fillText(line, MARGIN + 34, y + 12 + i * 48);
+      });
+      if (card.bestQuoteSpeaker) {
+        ctx.font = `700 26px ${DISPLAY}`;
+        ctx.fillStyle = INK.accent;
+        ctx.fillText(`— ${String(card.bestQuoteSpeaker).toUpperCase()}`, MARGIN + 34, y + 118);
+      }
+      y += 176;
+    }
+
     // What was said about it.
-    y += 120;
-    ctx.font = `500 46px ${BODY}`;
-    ctx.fillStyle = INK.fg;
-    y = paragraph(ctx, `“${card.summary}”`, y, 64, card.fallacy ? 4 : 7);
+    if (card.summary && y < 1600) {
+      y += 56;
+      ctx.font = `500 40px ${BODY}`;
+      ctx.fillStyle = INK.fg;
+      y = paragraph(ctx, `“${card.summary}”`, y, 56, card.fallacy ? 3 : 5);
+    }
 
     // The worst slip, stamped.
-    if (card.fallacy) {
-      y += 90;
+    if (card.fallacy && y < 1690) {
+      y += 66;
       ctx.save();
-      ctx.translate(MARGIN + 110, y - 22);
+      ctx.translate(MARGIN + 100, y - 20);
       ctx.rotate(-0.07);
       ctx.fillStyle = INK.warning;
-      ctx.fillRect(-110, -38, 220, 70);
-      ctx.font = `700 44px ${DISPLAY}`;
+      ctx.fillRect(-100, -34, 200, 62);
+      ctx.font = `700 40px ${DISPLAY}`;
       ctx.fillStyle = INK.night;
-      ctx.fillText('FALLACY', -ctx.measureText('FALLACY').width / 2, 15);
+      ctx.fillText('FALLACY', -ctx.measureText('FALLACY').width / 2, 13);
       ctx.restore();
-      ctx.font = `700 56px ${DISPLAY}`;
+      ctx.font = `700 50px ${DISPLAY}`;
       ctx.fillStyle = INK.fg;
-      ctx.fillText(String(card.fallacy).toUpperCase(), MARGIN + 260, y);
-      if (card.fallacyQuote) {
-        y += 80;
-        ctx.font = `500 40px ${BODY}`;
+      ctx.fillText(String(card.fallacy).toUpperCase(), MARGIN + 236, y);
+      if (card.fallacyQuote && y + 70 < 1770) {
+        y += 64;
+        ctx.font = `500 34px ${BODY}`;
         ctx.fillStyle = INK.muted;
-        paragraph(ctx, `“${card.fallacyQuote}”`, y, 54, 3);
+        paragraph(ctx, `“${card.fallacyQuote}”`, y, 46, 2);
       }
     }
 

@@ -197,6 +197,7 @@ public sealed partial class AnalysisPipeline(
             Math.Round(stopwatch.Elapsed.TotalSeconds, 1),
             clock.GetUtcNow(),
             HighlightFinder.Find(output.Player1, output.Player2, mapped));
+        report = report with { Forensics = FightForensics.Compute(report, turns, mapped) };
 
         // Read again before anything is written back. The row in hand is minutes old: the fight may have been deleted
         // since, in which case writing it would bring it back, or shared, in which case writing the old copy would

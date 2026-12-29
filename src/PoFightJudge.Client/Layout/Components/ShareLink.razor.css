@@ -1,6 +1,8 @@
 .share {
   display: grid;
   gap: var(--po-space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .live {
@@ -8,11 +10,14 @@
   gap: var(--po-space-2);
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 ::deep .url {
-  min-width: 18rem;
-  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 12rem;
 }
 
 .hint,
