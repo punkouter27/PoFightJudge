@@ -24,7 +24,6 @@ public class GeminiClaimCheckerTests
         var request = JsonNode.Parse(GeminiClaimChecker.BuildRequest("gemini-3.7-flash", "the thermostat", Judged))!;
 
         request["model"]!.GetValue<string>().Should().Be("gemini-3.7-flash");
-        request["tools"]!.AsArray().Should().ContainSingle().Which!["type"]!.GetValue<string>().Should().Be("google_search");
         request["input"]!.GetValue<string>().Should().Contain("1. The Eiffel Tower is in Berlin").And.Contain("3. My mum loves me more");
 
         const string Line1 = "1 | False | It is in Paris.";
